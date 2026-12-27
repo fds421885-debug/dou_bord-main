@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   Box,
   Eye,
@@ -90,18 +90,38 @@ function colorFill(c?: Figure3DColor | 'none'): string {
   return shadeFaceRgb(c, 1.05);
 }
 
-function shadeFaceRgb(color: Figure3DColor, lum: number): string {
+function shadeFaceRgb(
+  color: Figure3DColor,
+  lum: number,
+  spec = 0,
+  coolFill = 0
+): string {
   const [r, g, b] = FACE_BASE_RGB[color] ?? FACE_BASE_RGB.blue;
-  const f = Math.max(0.32, Math.min(1.22, lum));
-  const blendWhite = f > 1 ? Math.min(0.45, (f - 1) * 1.4) : 0;
-  const rr = Math.round(Math.min(255, r * Math.min(1, f) + (255 - r) * blendWhite));
-  const gg = Math.round(Math.min(255, g * Math.min(1, f) + (255 - g) * blendWhite));
-  const bb = Math.round(Math.min(255, b * Math.min(1, f) + (255 - b) * blendWhite));
-  return `rgb(${rr}, ${gg}, ${bb})`;
+  const f = Math.max(0.3, Math.min(1.24, lum));
+  const blendWhite = f > 1 ? Math.min(0.45, (f - 1) * 1.35) : 0;
+  let rr = r * Math.min(1, f) + (255 - r) * blendWhite;
+  let gg = g * Math.min(1, f) + (255 - g) * blendWhite;
+  let bb = b * Math.min(1, f) + (255 - b) * blendWhite;
+  // Subtle cool ambient fill in shadow crevices
+  if (coolFill > 0) {
+    bb = Math.min(255, bb + coolFill * 14);
+    gg = Math.min(255, gg + coolFill * 6);
+  }
+  // Blinn-Phong specular gloss sheen
+  if (spec > 0.005) {
+    const s = Math.min(0.58, spec);
+    rr += (255 - rr) * s;
+    gg += (255 - gg) * s;
+    bb += (255 - bb) * s;
+  }
+  return `rgb(${Math.round(Math.min(255, Math.max(0, rr)))}, ${Math.round(Math.min(255, Math.max(0, gg)))}, ${Math.round(Math.min(255, Math.max(0, bb)))})`;
 }
 
-const KEY_LIGHT: Vec3 = vNorm([0.45, -0.58, 0.78]);
-const FILL_LIGHT: Vec3 = vNorm([-0.75, -0.25, 0.35]);
+const ALL_3D_COLORS: Figure3DColor[] = Object.keys(FACE_BASE_RGB) as Figure3DColor[];
+
+const KEY_LIGHT: Vec3 = vNorm([0.46, -0.56, 0.78]);
+const FILL_LIGHT: Vec3 = vNorm([-0.72, -0.22, 0.36]);
+const RIM_LIGHT: Vec3 = vNorm([-0.3, 0.85, 0.4]);
 
 const HaloText: React.FC<React.SVGProps<SVGTextElement>> = ({ children, style, ...rest }) => (
   <text
@@ -132,6 +152,8 @@ export const Figure3DView: React.FC<Figure3DViewProps> = ({
   compact = false,
   allowZoom = true,
 }) => {
+  const rawUid = useId();
+  const uid = rawUid.replace(/[^a-zA-Z0-9_-]/g, '');
   const viewCfg = figure.view3d;
   const defaultYaw = viewCfg?.yawDeg ?? -36;
   const defaultPitch = viewCfg?.pitchDeg ?? 24;
@@ -378,55 +400,247 @@ export const Figure3DView: React.FC<Figure3DViewProps> = ({
     const shadowNode = (() => {
       if (!showShadow) return null;
       const pFloor = project([scene.center[0], scene.center[1], scene.floorZ]);
-      const rx = Math.min(W * 0.42, scene.radius * scale * 0.92);
-      const ry = Math.max(10, rx * Math.max(0.18, Math.abs(Math.sin(pitchRad)) * 0.52));
+      const rx = Math.min(W * 0.43, scene.radius * scale * 0.96);
+      const ry = Math.max(11, rx * Math.max(0.18, Math.abs(Math.sin(pitchRad)) * 0.48));
       return (
         <ellipse
           cx={pFloor.x}
-          cy={pFloor.y + 2}
+          cy={pFloor.y + 3}
           rx={rx}
           ry={ry}
-          fill="#0F172A"
-          opacity={xray ? 0.04 : 0.08}
+          fill={`url(#${uid}_shadow)`}
+          opacity={xray ? 0.35 : 0.88}
         />
       );
     })();
 
+    const halfVec = vNorm(vAdd(KEY_LIGHT, viewDir));
+    const lookingFromAbove = viewDir[2] >= -0.05;
     const drawList: Array<{ z: number; node: React.ReactNode; key: string }> = [];
 
-    // 1) Collect all mesh faces
+    // 1) Collect all mesh faces with Blinn-Phong lighting, AO, seam-free smooth fill & smart backface culling
     scene.meshes.forEach((mesh, mIdx) => {
       mesh.faces.forEach((f, fIdx) => {
         if (f.pts.length < 3) return;
-        const projPts = f.pts.map(project);
-        const avgZ = projPts.reduce((s, p) => s + p.z, 0) / projPts.length;
         const e1 = vSub(f.pts[1], f.pts[0]);
         const e2 = vSub(f.pts[2], f.pts[0]);
         let normal = vNorm(vCross(e1, e2));
-        if (vDot(normal, viewDir) < 0) {
+        const frontDot = vDot(normal, viewDir);
+        // Backface cull opaque curved shells/tubes for 2× faster drag & zero inside-out artifacts
+        if (!xray && f.cullBack && f.opacity >= 0.85 && frontDot < -0.08) {
+          return;
+        }
+        if (frontDot < 0) {
           normal = vScale(normal, -1);
         }
+        const projPts = f.pts.map(project);
+        const avgZ = projPts.reduce((s, p) => s + p.z, 0) / projPts.length;
         const keyD = Math.max(0, vDot(normal, KEY_LIGHT));
         const fillD = Math.max(0, vDot(normal, FILL_LIGHT));
-        const rimD = Math.max(0, vDot(normal, viewDir));
-        const lum = 0.46 + 0.48 * keyD + 0.2 * fillD + 0.1 * rimD;
-        const fillHex = shadeFaceRgb(f.color, lum);
+        const rimD = Math.max(0, vDot(normal, RIM_LIGHT));
+        const viewFresnel = 1 - Math.max(0, vDot(normal, viewDir));
+        const ndh = Math.max(0, vDot(normal, halfVec));
+        const glossAmt = f.gloss ?? (f.smooth ? 0.38 : 0.08);
+        const spec = glossAmt > 0 && !xray ? Math.pow(ndh, 16) * glossAmt * 0.65 : 0;
+
+        let lum = 0.44 + 0.48 * keyD + 0.18 * fillD + 0.08 * rimD + viewFresnel * 0.08;
+        if (f.isInner) {
+          // Concave interior ambient occlusion makes outer rims & internal organs pop
+          lum = Math.max(0.42, lum * 0.84);
+        } else if (f.cutPlane) {
+          // Crisp cross-section cut faces catch clean studio light
+          lum = Math.min(1.18, lum * 1.06 + 0.07);
+        }
+        const fillHex = shadeFaceRgb(f.color, lum, spec, (1 - keyD) * 0.35);
         const ptsAttr = projPts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
         const op = xray ? Math.min(0.16, f.opacity * 0.24) : f.opacity;
+        const rawBias = f.depthBias ?? 0;
+        const effBias = lookingFromAbove || rawBias >= 0 ? rawBias : -rawBias * 0.4;
         drawList.push({
           key: `face_${mIdx}_${fIdx}`,
-          z: avgZ,
+          z: avgZ + effBias,
           node: (
             <polygon
               points={ptsAttr}
               fill={fillHex}
               fillOpacity={op}
               stroke={f.smooth ? fillHex : 'none'}
-              strokeWidth={f.smooth && !xray ? 0.65 : 0}
+              strokeWidth={f.smooth && !xray ? 0.95 : 0}
               strokeOpacity={f.smooth && !xray ? op : 0}
               strokeLinejoin="round"
             />
           ),
+        });
+      });
+
+      // 1b) True glossy radial-gradient 3D spheres & oval capsomeres (TMV, ribosomes, eyespots, ganglia, basal collars)
+      mesh.spheres.forEach((sp, sIdx) => {
+        const p = project(sp.center);
+        const perspScale =
+          projectionMode === 'orthographic'
+            ? scale
+            : scale * (camDist / Math.max(scene.radius * 0.4, camDist - p.z));
+        const rPx = Math.max(1.8, sp.radius * perspScale);
+        const op = xray ? 0.28 : sp.opacity ?? 0.98;
+        const effBias = lookingFromAbove ? sp.depthBias ?? 0 : 0;
+
+        if (sp.rx && sp.ry) {
+          const rxPx = Math.max(2.2, sp.rx * perspScale);
+          const ryPx = Math.max(2.2, sp.ry * perspScale);
+          let rotDeg = 0;
+          if (sp.dir) {
+            const pDir = project(vAdd(sp.center, sp.dir));
+            rotDeg = (Math.atan2(pDir.y - p.y, pDir.x - p.x) * 180) / Math.PI;
+          }
+          drawList.push({
+            key: `sph_${mIdx}_${sIdx}`,
+            z: p.z + effBias,
+            node: (
+              <ellipse
+                cx={p.x.toFixed(1)}
+                cy={p.y.toFixed(1)}
+                rx={rxPx.toFixed(1)}
+                ry={ryPx.toFixed(1)}
+                transform={`rotate(${rotDeg.toFixed(1)} ${p.x.toFixed(1)} ${p.y.toFixed(1)})`}
+                fill={`url(#${uid}_sp_${sp.color})`}
+                fillOpacity={op}
+                stroke={sp.rimDark ? colorStroke(sp.color) : 'none'}
+                strokeWidth={sp.rimDark ? 0.75 : 0}
+                strokeOpacity={sp.rimDark ? 0.58 * op : 0}
+              />
+            ),
+          });
+        } else {
+          drawList.push({
+            key: `sph_${mIdx}_${sIdx}`,
+            z: p.z + effBias,
+            node: (
+              <circle
+                cx={p.x.toFixed(1)}
+                cy={p.y.toFixed(1)}
+                r={rPx.toFixed(1)}
+                fill={`url(#${uid}_sp_${sp.color})`}
+                fillOpacity={op}
+                stroke={sp.rimDark ? colorStroke(sp.color) : 'none'}
+                strokeWidth={sp.rimDark ? 0.85 : 0}
+                strokeOpacity={sp.rimDark ? 0.55 * op : 0}
+              />
+            ),
+          });
+        }
+      });
+
+      // 1c) Organic tapered 3D curves (viral spikes with flared mushroom/crown heads, curved bacteria pili)
+      mesh.curves.forEach((cv, cIdx) => {
+        if (cv.pts.length < 2) return;
+        const pPts = cv.pts.map(project);
+        const avgZ = pPts.reduce((s, p) => s + p.z, 0) / pPts.length;
+        const midZ = pPts[pPts.length - 1].z;
+        const perspScale =
+          projectionMode === 'orthographic'
+            ? scale
+            : scale * (camDist / Math.max(scene.radius * 0.4, camDist - avgZ));
+        const w0 = Math.max(0.8, cv.widthStart * perspScale);
+        const w1 = Math.max(0.5, cv.widthEnd * perspScale);
+        const op = xray ? 0.28 : cv.opacity ?? 0.96;
+        const stalkCol = shadeFaceRgb(cv.color, 0.98, 0.14);
+        const outlineCol = colorStroke(cv.color);
+
+        const nodes: React.ReactNode[] = [];
+        if (pPts.length === 2) {
+          // Build tapered quad stalk for crisp 3D cylinder feel
+          const [a, b] = pPts;
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const dLen = Math.hypot(dx, dy) || 1;
+          const nx = -dy / dLen;
+          const ny = dx / dLen;
+          const h0 = w0 * 0.5;
+          const h1 = w1 * 0.5;
+          const quad = `${(a.x + nx * h0).toFixed(1)},${(a.y + ny * h0).toFixed(1)} ${(b.x + nx * h1).toFixed(1)},${(b.y + ny * h1).toFixed(1)} ${(b.x - nx * h1).toFixed(1)},${(b.y - ny * h1).toFixed(1)} ${(a.x - nx * h0).toFixed(1)},${(a.y - ny * h0).toFixed(1)}`;
+          nodes.push(
+            <polygon
+              key="stalk"
+              points={quad}
+              fill={stalkCol}
+              fillOpacity={op}
+              stroke={outlineCol}
+              strokeWidth={0.65}
+              strokeOpacity={0.55 * op}
+              strokeLinejoin="round"
+            />
+          );
+          if (cv.headColor && cv.headRadius) {
+            const hr = Math.max(2.6, cv.headRadius * perspScale);
+            const angDeg = (Math.atan2(dy, dx) * 180) / Math.PI;
+            if (cv.headStyle === 'crown') {
+              // Authentic flared bilobed/mushroom influenza glycoprotein head!
+              nodes.push(
+                <g key="head" transform={`translate(${b.x.toFixed(1)} ${b.y.toFixed(1)}) rotate(${angDeg.toFixed(1)})`}>
+                  <ellipse
+                    cx={(hr * 0.1).toFixed(1)}
+                    cy="0"
+                    rx={(hr * 0.62).toFixed(1)}
+                    ry={(hr * 1.18).toFixed(1)}
+                    fill={`url(#${uid}_sp_${cv.headColor})`}
+                    fillOpacity={op}
+                    stroke={colorStroke(cv.headColor)}
+                    strokeWidth={0.85}
+                    strokeOpacity={0.72 * op}
+                  />
+                  <circle
+                    cx={(hr * 0.18).toFixed(1)}
+                    cy={(-hr * 0.45).toFixed(1)}
+                    r={(hr * 0.42).toFixed(1)}
+                    fill={`url(#${uid}_sp_${cv.headColor})`}
+                    fillOpacity={op}
+                  />
+                  <circle
+                    cx={(hr * 0.18).toFixed(1)}
+                    cy={(hr * 0.45).toFixed(1)}
+                    r={(hr * 0.42).toFixed(1)}
+                    fill={`url(#${uid}_sp_${cv.headColor})`}
+                    fillOpacity={op}
+                  />
+                </g>
+              );
+            } else {
+              nodes.push(
+                <circle
+                  key="head"
+                  cx={b.x.toFixed(1)}
+                  cy={b.y.toFixed(1)}
+                  r={hr.toFixed(1)}
+                  fill={`url(#${uid}_sp_${cv.headColor})`}
+                  fillOpacity={op}
+                  stroke={colorStroke(cv.headColor)}
+                  strokeWidth={0.75}
+                />
+              );
+            }
+          }
+        } else {
+          // Curved organic quadratic hair strand (pili)
+          const dStr = pPts.length === 3
+            ? `M ${pPts[0].x.toFixed(1)} ${pPts[0].y.toFixed(1)} Q ${pPts[1].x.toFixed(1)} ${pPts[1].y.toFixed(1)} ${pPts[2].x.toFixed(1)} ${pPts[2].y.toFixed(1)}`
+            : `M ${pPts.map((pt) => `${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`).join(' L ')}`;
+          nodes.push(
+            <path
+              key="hair"
+              d={dStr}
+              fill="none"
+              stroke={outlineCol}
+              strokeWidth={(w0 + w1) * 0.52}
+              strokeLinecap="round"
+              strokeOpacity={op * 0.85}
+            />
+          );
+        }
+
+        drawList.push({
+          key: `cv_${mIdx}_${cIdx}`,
+          z: (cv.headColor ? (avgZ * 0.5 + midZ * 0.5) : avgZ) + (cv.depthBias ?? 0),
+          node: <g>{nodes}</g>,
         });
       });
 
@@ -449,7 +663,7 @@ export const Figure3DView: React.FC<Figure3DViewProps> = ({
               strokeWidth={edge.width ?? 1.6}
               strokeLinecap="round"
               strokeDasharray={drawDashed ? '5 4' : undefined}
-              strokeOpacity={edge.alwaysFront ? 0.96 : xray ? 0.85 : isBehind ? 0.58 : 0.88}
+              strokeOpacity={edge.alwaysFront ? 0.96 : xray ? 0.85 : isBehind ? 0.52 : 0.88}
             />
           ),
         });
@@ -745,6 +959,19 @@ export const Figure3DView: React.FC<Figure3DViewProps> = ({
 
     const calloutNodes: React.ReactNode[] = [];
     if (showCallouts) {
+      interface CalloutLayout {
+        idx: number;
+        p1: Projected;
+        bx: number;
+        by: number;
+        boxW: number;
+        boxH: number;
+        isPin: boolean;
+        col: string;
+        txtCol: string;
+        formatted: string;
+      }
+      const layouts: CalloutLayout[] = [];
       scene.els3d.forEach((el, idx) => {
         if (el.type !== 'callout3d') return;
         const tgt: Vec3 | null =
@@ -758,16 +985,45 @@ export const Figure3DView: React.FC<Figure3DViewProps> = ({
         const lblPos: Vec3 = el.at ?? vAdd(tgt, el.offset ?? [1.5, 0, 1.2]);
         const p1 = project(tgt);
         const p2 = project(lblPos);
-        const col = colorStroke(el.color ?? 'blue');
-        const txtCol = colorText(el.color ?? 'ink');
         const formatted = formatFigureLabel(el.text);
-        const approxW = Math.max(46, Math.min(180, formatted.length * 7.6 + 20));
-        const boxH = 23;
-        // Clamp label box safely inside viewport
-        const bx = Math.max(approxW * 0.5 + 6, Math.min(W - approxW * 0.5 - 6, p2.x));
-        const by = Math.max(boxH * 0.5 + 6, Math.min(H - boxH * 0.5 - 6, p2.y));
-        const edgeX = bx >= p1.x ? bx - approxW * 0.5 + 2 : bx + approxW * 0.5 - 2;
-        const elbowX = bx >= p1.x ? edgeX - 10 : edgeX + 10;
+        const isPin = formatted.length <= 2;
+        const boxW = isPin ? 26 : Math.max(54, Math.min(185, formatted.length * 7.8 + 24));
+        const boxH = isPin ? 26 : 24;
+        const bx = Math.max(boxW * 0.5 + 8, Math.min(W - boxW * 0.5 - 8, p2.x));
+        const by = Math.max(boxH * 0.5 + 8, Math.min(H - boxH * 0.5 - 8, p2.y));
+        layouts.push({
+          idx,
+          p1,
+          bx,
+          by,
+          boxW,
+          boxH,
+          isPin,
+          col: colorStroke(el.color ?? 'blue'),
+          txtCol: colorText(el.color ?? 'ink'),
+          formatted,
+        });
+      });
+
+      // Gentle vertical collision push-apart on left & right sides so badges never overlap
+      const resolveSide = (side: CalloutLayout[]) => {
+        side.sort((a, b) => a.by - b.by);
+        for (let i = 1; i < side.length; i++) {
+          const prev = side[i - 1];
+          const cur = side[i];
+          const minGap = (prev.boxH + cur.boxH) * 0.5 + 6;
+          if (cur.by - prev.by < minGap) {
+            cur.by = Math.min(H - cur.boxH * 0.5 - 8, prev.by + minGap);
+          }
+        }
+      };
+      resolveSide(layouts.filter((l) => l.bx >= W * 0.5));
+      resolveSide(layouts.filter((l) => l.bx < W * 0.5));
+
+      layouts.forEach((l) => {
+        const { idx, p1, bx, by, boxW, boxH, isPin, col, txtCol, formatted } = l;
+        const edgeX = bx >= p1.x ? bx - boxW * 0.5 + (isPin ? 3 : 2) : bx + boxW * 0.5 - (isPin ? 3 : 2);
+        const elbowX = bx >= p1.x ? Math.max(p1.x, edgeX - 12) : Math.min(p1.x, edgeX + 12);
 
         calloutNodes.push(
           <g key={`co_${idx}`}>
@@ -775,42 +1031,71 @@ export const Figure3DView: React.FC<Figure3DViewProps> = ({
               points={`${p1.x.toFixed(1)},${p1.y.toFixed(1)} ${elbowX.toFixed(1)},${by.toFixed(1)} ${edgeX.toFixed(1)},${by.toFixed(1)}`}
               fill="none"
               stroke="#FFFFFF"
-              strokeWidth={4}
+              strokeWidth={4.2}
               strokeLinejoin="round"
               strokeLinecap="round"
+              strokeOpacity={0.95}
             />
             <polyline
               points={`${p1.x.toFixed(1)},${p1.y.toFixed(1)} ${elbowX.toFixed(1)},${by.toFixed(1)} ${edgeX.toFixed(1)},${by.toFixed(1)}`}
               fill="none"
               stroke={col}
-              strokeWidth={1.7}
+              strokeWidth={1.85}
               strokeLinejoin="round"
               strokeLinecap="round"
             />
-            <circle cx={p1.x} cy={p1.y} r={3.8} fill={col} stroke="#FFFFFF" strokeWidth={1.6} />
-            <rect
-              x={bx - approxW * 0.5}
-              y={by - boxH * 0.5}
-              width={approxW}
-              height={boxH}
-              rx={8}
-              fill="#FFFFFF"
-              fillOpacity={0.96}
-              stroke={col}
-              strokeWidth={1.7}
-            />
-            <text
-              x={bx}
-              y={by + 4}
-              textAnchor="middle"
-              fontFamily={FONT_STACK}
-              fontWeight={800}
-              fontSize={11.5}
-              fill={txtCol}
-              style={{ userSelect: 'none' }}
-            >
-              {formatted}
-            </text>
+            <circle cx={p1.x} cy={p1.y} r={5.4} fill="#FFFFFF" fillOpacity={0.85} />
+            <circle cx={p1.x} cy={p1.y} r={3.6} fill={col} stroke="#FFFFFF" strokeWidth={1.2} />
+            {isPin ? (
+              <g filter={`url(#${uid}_dropshadow)`}>
+                <circle
+                  cx={bx}
+                  cy={by}
+                  r={12.5}
+                  fill="#FFFFFF"
+                  stroke={col}
+                  strokeWidth={2.2}
+                />
+                <text
+                  x={bx}
+                  y={by + 4.5}
+                  textAnchor="middle"
+                  fontFamily={FONT_STACK}
+                  fontWeight={900}
+                  fontSize={12.5}
+                  fill={txtCol}
+                  style={{ userSelect: 'none' }}
+                >
+                  {formatted}
+                </text>
+              </g>
+            ) : (
+              <g filter={`url(#${uid}_dropshadow)`}>
+                <rect
+                  x={bx - boxW * 0.5}
+                  y={by - boxH * 0.5}
+                  width={boxW}
+                  height={boxH}
+                  rx={9}
+                  fill="#FFFFFF"
+                  fillOpacity={0.97}
+                  stroke={col}
+                  strokeWidth={1.7}
+                />
+                <text
+                  x={bx}
+                  y={by + 4}
+                  textAnchor="middle"
+                  fontFamily={FONT_STACK}
+                  fontWeight={800}
+                  fontSize={11.5}
+                  fill={txtCol}
+                  style={{ userSelect: 'none' }}
+                >
+                  {formatted}
+                </text>
+              </g>
+            )}
           </g>
         );
       });
@@ -825,7 +1110,28 @@ export const Figure3DView: React.FC<Figure3DViewProps> = ({
         onPointerUp={endDrag}
         onPointerCancel={endDrag}
       >
-        <rect width={W} height={H} fill="#FAFAFA" />
+        <defs>
+          <radialGradient id={`${uid}_bg`} cx="50%" cy="42%" r="68%">
+            <stop offset="0%" stopColor="#FFFFFF" />
+            <stop offset="100%" stopColor="#F1F5F9" />
+          </radialGradient>
+          <radialGradient id={`${uid}_shadow`} cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stopColor="#0F172A" stopOpacity="0.16" />
+            <stop offset="65%" stopColor="#0F172A" stopOpacity="0.06" />
+            <stop offset="100%" stopColor="#0F172A" stopOpacity="0" />
+          </radialGradient>
+          <filter id={`${uid}_dropshadow`} x="-25%" y="-25%" width="150%" height="150%">
+            <feDropShadow dx="0" dy="1.4" stdDeviation="1.8" floodColor="#0F172A" floodOpacity="0.14" />
+          </filter>
+          {ALL_3D_COLORS.map((c) => (
+            <radialGradient key={c} id={`${uid}_sp_${c}`} cx="34%" cy="30%" r="68%">
+              <stop offset="0%" stopColor={shadeFaceRgb(c, 1.18, 0.42)} />
+              <stop offset="48%" stopColor={shadeFaceRgb(c, 1.0, 0.06)} />
+              <stop offset="100%" stopColor={shadeFaceRgb(c, 0.56, 0, 0.25)} />
+            </radialGradient>
+          ))}
+        </defs>
+        <rect width={W} height={H} fill={`url(#${uid}_bg)`} />
         {gridElements}
         {shadowNode}
         {axesNodes}

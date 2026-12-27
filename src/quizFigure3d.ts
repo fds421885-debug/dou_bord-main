@@ -856,6 +856,16 @@ export interface MeshFace {
   drawBorder?: boolean;
   /** للحفاظ على عدم إظهار حدود داخلية على الأسطوانة/المخروط/الكرة */
   smooth?: boolean;
+  /** إخفاء الأوجه الخلفية للمجسمات المعتمة لتسريع الدوران ومنع تداخل الطبقات */
+  cullBack?: boolean;
+  /** تجويف داخلي مقعّر: يغمّق قليلاً (AO) ويُعطى أولوية عمق خلفية للأعضاء الداخلية */
+  isInner?: boolean;
+  /** سطح مقطع عرضي: إضاءة أوضح لتمييز طبقات الجدار والمحفظة والغشاء */
+  cutPlane?: boolean;
+  /** لمعان السطح (Blinn-Phong specular) 0..1 */
+  gloss?: number;
+  /** إزاحة عمق لترتيب الرسم (موجب = أقرب للكاميرا) */
+  depthBias?: number;
 }
 
 export interface MeshEdge {
@@ -870,6 +880,35 @@ export interface MeshEdge {
   alwaysFront?: boolean;
 }
 
+export interface MeshSphere {
+  center: Vec3;
+  radius: number;
+  color: Figure3DColor;
+  opacity?: number;
+  /** نصف قطر أفقي وعمودي عند رسم كبسولات البروتين البيضاوية (TMV) */
+  rx?: number;
+  ry?: number;
+  /** اتجاه المحور في الفراغ لتدوير الكبسولة البيضاوية بسلاسة */
+  dir?: Vec3;
+  /** حافة داكنة دقيقة لفصل الكابسوميرات المتراصة */
+  rimDark?: boolean;
+  gloss?: number;
+  depthBias?: number;
+}
+
+export interface MeshCurve {
+  pts: Vec3[];
+  color: Figure3DColor;
+  /** سُمك الأنبوب بوحدات العالم عند البداية والنهاية */
+  widthStart: number;
+  widthEnd: number;
+  opacity?: number;
+  headColor?: Figure3DColor;
+  headRadius?: number;
+  headStyle?: 'round' | 'crown' | 'collar';
+  depthBias?: number;
+}
+
 export interface MeshLabel {
   pos: Vec3;
   text: string;
@@ -879,6 +918,8 @@ export interface MeshLabel {
 export interface BuiltSolidMesh {
   faces: MeshFace[];
   edges: MeshEdge[];
+  spheres: MeshSphere[];
+  curves: MeshCurve[];
   labels: MeshLabel[];
   points: Vec3[];
 }
@@ -946,6 +987,8 @@ export function buildSolidMesh(solid: Figure3DSolid, defaultOpacity = 0.86): Bui
 
   const faces: MeshFace[] = [];
   const edges: MeshEdge[] = [];
+  const spheres: MeshSphere[] = [];
+  const curves: MeshCurve[] = [];
   const labels: MeshLabel[] = [];
   const points: Vec3[] = [];
 
@@ -958,6 +1001,11 @@ export function buildSolidMesh(solid: Figure3DSolid, defaultOpacity = 0.86): Bui
       opacity: opts?.opacity ?? opacity,
       drawBorder: opts?.drawBorder ?? true,
       smooth: opts?.smooth ?? false,
+      cullBack: opts?.cullBack,
+      isInner: opts?.isInner,
+      cutPlane: opts?.cutPlane,
+      gloss: opts?.gloss,
+      depthBias: opts?.depthBias,
     });
     points.push(...worldPts);
   };
@@ -974,84 +1022,63 @@ export function buildSolidMesh(solid: Figure3DSolid, defaultOpacity = 0.86): Bui
     });
   };
 
+  const pushSphere = (center: Vec3, radius: number, opts?: Partial<Omit<MeshSphere, 'center' | 'radius'>>) => {
+    const wc = tx(center);
+    const wDir = opts?.dir ? vNorm(rotateVec3Euler(opts.dir, rot)) : undefined;
+    spheres.push({
+      center: wc,
+      radius,
+      color: opts?.color ?? color,
+      opacity: opts?.opacity ?? opacity,
+      rx: opts?.rx,
+      ry: opts?.ry,
+      dir: wDir,
+      rimDark: opts?.rimDark,
+      gloss: opts?.gloss,
+      depthBias: opts?.depthBias,
+    });
+    points.push(wc);
+  };
+
+  const pushCurve = (localPts: Vec3[], opts: Omit<MeshCurve, 'pts'>) => {
+    const worldPts = localPts.map(tx);
+    curves.push({
+      pts: worldPts,
+      color: opts.color,
+      widthStart: opts.widthStart,
+      widthEnd: opts.widthEnd,
+      opacity: opts.opacity ?? 0.96,
+      headColor: opts.headColor,
+      headRadius: opts.headRadius,
+      headStyle: opts.headStyle,
+      depthBias: opts.depthBias,
+    });
+    points.push(...worldPts);
+  };
+
   const pushLabel = (p: Vec3, text: string | undefined, lblColor: Figure3DColor = 'ink') => {
     if (!text) return;
     labels.push({ pos: tx(p), text, color: lblColor });
   };
 
-  const pushMiniSphere = (center: Vec3, r: number, col: Figure3DColor, op = 0.96, lon = 8, lat = 5) => {
-    const pt = (t: number, p: number): Vec3 => [
-      center[0] + r * Math.cos(t) * Math.cos(p),
-      center[1] + r * Math.cos(t) * Math.sin(p),
-      center[2] + r * Math.sin(t),
-    ];
-    for (let la = 0; la < lat; la++) {
-      const t0 = -Math.PI / 2 + (la / lat) * Math.PI;
-      const t1 = -Math.PI / 2 + ((la + 1) / lat) * Math.PI;
-      for (let lo = 0; lo < lon; lo++) {
-        const p0 = (lo / lon) * Math.PI * 2;
-        const p1 = ((lo + 1) / lon) * Math.PI * 2;
-        pushFace([pt(t0, p0), pt(t0, p1), pt(t1, p1), pt(t1, p0)], {
-          color: col,
-          opacity: op,
-          smooth: true,
-          drawBorder: false,
-        });
-      }
-    }
-  };
-
-  const pushEllipsoidBead = (
-    center: Vec3,
-    normalDir: Vec3,
-    rx: number,
-    ry: number,
-    rz: number,
-    col: Figure3DColor,
-    op = 0.96
-  ) => {
-    const u = vNorm(normalDir);
-    const [n, b] = perpFrame(u);
-    const lon = 8;
-    const lat = 4;
-    const pt = (t: number, p: number): Vec3 => {
-      const cu = Math.sin(t) * rx;
-      const cn = Math.cos(t) * Math.cos(p) * ry;
-      const cb = Math.cos(t) * Math.sin(p) * rz;
-      return [
-        center[0] + u[0] * cu + n[0] * cn + b[0] * cb,
-        center[1] + u[1] * cu + n[1] * cn + b[1] * cb,
-        center[2] + u[2] * cu + n[2] * cn + b[2] * cb,
-      ];
-    };
-    for (let la = 0; la < lat; la++) {
-      const t0 = -Math.PI / 2 + (la / lat) * Math.PI;
-      const t1 = -Math.PI / 2 + ((la + 1) / lat) * Math.PI;
-      for (let lo = 0; lo < lon; lo++) {
-        const p0 = (lo / lon) * Math.PI * 2;
-        const p1 = ((lo + 1) / lon) * Math.PI * 2;
-        pushFace([pt(t0, p0), pt(t0, p1), pt(t1, p1), pt(t1, p0)], {
-          color: col,
-          opacity: op,
-          smooth: true,
-          drawBorder: false,
-        });
-      }
-    }
-  };
-
   const pushTubeSweep = (
     rawPts: Vec3[],
-    r: number,
+    rStart: number,
     col: Figure3DColor,
     op = 0.96,
-    radialSegs = 6,
-    closed = false
+    radialSegs = 8,
+    closed = false,
+    rEnd?: number,
+    gloss = 0.65,
+    depthBias = 0
   ) => {
     if (rawPts.length < 2) return;
     const pts = closed ? [...rawPts, rawPts[0]] : rawPts;
+    const endR = rEnd ?? rStart;
     const rings: Vec3[][] = [];
     for (let i = 0; i < pts.length; i++) {
+      const u = i / Math.max(1, pts.length - 1);
+      const r = rStart * (1 - u) + endR * u;
       const prev = pts[Math.max(0, i - 1)];
       const next = pts[Math.min(pts.length - 1, i + 1)];
       const [n, b] = perpFrame(vSub(next, prev));
@@ -1073,12 +1100,31 @@ export function buildSolidMesh(solid: Figure3DSolid, defaultOpacity = 0.86): Bui
           opacity: op,
           smooth: true,
           drawBorder: false,
+          cullBack: true,
+          gloss,
+          depthBias,
         });
       }
     }
     if (!closed) {
-      pushFace([...rings[0]].reverse(), { color: col, opacity: op, smooth: true, drawBorder: false });
-      pushFace(rings[rings.length - 1], { color: col, opacity: op, smooth: true, drawBorder: false });
+      pushFace([...rings[0]].reverse(), {
+        color: col,
+        opacity: op,
+        smooth: true,
+        drawBorder: false,
+        cullBack: true,
+        gloss,
+        depthBias,
+      });
+      pushFace(rings[rings.length - 1], {
+        color: col,
+        opacity: op,
+        smooth: true,
+        drawBorder: false,
+        cullBack: true,
+        gloss,
+        depthBias,
+      });
     }
   };
 
@@ -1456,8 +1502,8 @@ export function buildSolidMesh(solid: Figure3DSolid, defaultOpacity = 0.86): Bui
     case 'torus': {
       const R = solid.radius ?? 2.6;
       const r = solid.tubeRadius ?? 0.75;
-      const uSegs = 24;
-      const vSegs = 12;
+      const uSegs = 28;
+      const vSegs = 14;
       const zc = r;
       const ptAt = (u: number, v: number): Vec3 => [
         (R + r * Math.cos(v)) * Math.cos(u),
@@ -1473,6 +1519,9 @@ export function buildSolidMesh(solid: Figure3DSolid, defaultOpacity = 0.86): Bui
           pushFace([ptAt(u0, v0), ptAt(u1, v0), ptAt(u1, v1), ptAt(u0, v1)], {
             smooth: true,
             drawBorder: false,
+            cullBack: true,
+            gloss: 0.78,
+            depthBias: R < 1.2 ? 0.2 : 0,
           });
         }
       }
@@ -1543,13 +1592,13 @@ export function buildSolidMesh(solid: Figure3DSolid, defaultOpacity = 0.86): Bui
       const layerShells: Array<{ rOut: number; rIn: number; color: Figure3DColor; opacity: number }> = [];
       let curR = rOuter;
       for (const l of rawLayers) {
-        const th = Math.min(curR * 0.45, Math.max(0.05, l.thickness));
+        const th = Math.min(curR * 0.45, Math.max(0.06, l.thickness));
         const rIn = Math.max(0.15, curR - th);
         layerShells.push({
           rOut: curR,
           rIn,
           color: l.color,
-          opacity: l.opacity ?? (cut === 'none' ? 0.94 : 0.95),
+          opacity: l.opacity ?? (cut === 'none' ? 0.96 : 0.98),
         });
         curR = rIn;
       }
@@ -1557,7 +1606,6 @@ export function buildSolidMesh(solid: Figure3DSolid, defaultOpacity = 0.86): Bui
       const innerCol: Figure3DColor = solid.innerColor ?? 'beige';
 
       // Cutaway angular range around X axis (phi=0 at +Y, phi=pi/2 at +Z, phi=pi at -Y, phi=3pi/2 at -Z)
-      // Default camera looks from (-X,-Y,+Z) => phi ~ 135 deg
       let phiStart = 0;
       let phiEnd = Math.PI * 2;
       if (cut === 'front' || cut === 'quarter') {
@@ -1571,23 +1619,22 @@ export function buildSolidMesh(solid: Figure3DSolid, defaultOpacity = 0.86): Bui
         phiEnd = Math.PI * 2;
       }
 
-      const phiSegs = cut === 'none' ? 20 : 16;
-      const capSteps = 5;
+      const phiSegs = cut === 'none' ? 24 : 18;
+      const capSteps = 7;
 
-      // Cross-section axial profile from left pole to right pole
       const buildProfile = (rad: number): Array<{ x: number; rr: number }> => {
         const prof: Array<{ x: number; rr: number }> = [];
         for (let i = 0; i <= capSteps; i++) {
-          const ang = -Math.PI / 2 + (i / capSteps) * (Math.PI / 2); // -pi/2 -> 0
-          prof.push({ x: -halfL + rad * Math.sin(ang), rr: Math.max(0.01, rad * Math.cos(ang)) });
+          const ang = -Math.PI / 2 + (i / capSteps) * (Math.PI / 2);
+          prof.push({ x: -halfL + rad * Math.sin(ang), rr: Math.max(0.012, rad * Math.cos(ang)) });
         }
         for (let i = 1; i < 4; i++) {
           const x = -halfL + (i / 4) * bodyLen;
           prof.push({ x, rr: rad });
         }
         for (let i = 0; i <= capSteps; i++) {
-          const ang = (i / capSteps) * (Math.PI / 2); // 0 -> pi/2
-          prof.push({ x: halfL + rad * Math.sin(ang), rr: Math.max(0.01, rad * Math.cos(ang)) });
+          const ang = (i / capSteps) * (Math.PI / 2);
+          prof.push({ x: halfL + rad * Math.sin(ang), rr: Math.max(0.012, rad * Math.cos(ang)) });
         }
         return prof;
       };
@@ -1598,7 +1645,6 @@ export function buildSolidMesh(solid: Figure3DSolid, defaultOpacity = 0.86): Bui
         zc + rr * Math.sin(phi),
       ];
 
-      // Draw outer shell surfaces (each layer shell)
       if (cut === 'none') {
         const prof = buildProfile(rOuter);
         for (let i = 0; i < prof.length - 1; i++) {
@@ -1612,12 +1658,12 @@ export function buildSolidMesh(solid: Figure3DSolid, defaultOpacity = 0.86): Bui
                 capPt(prof[i + 1].x, prof[i + 1].rr, p1),
                 capPt(prof[i + 1].x, prof[i + 1].rr, p0),
               ],
-              { color: layerShells[0].color, opacity: layerShells[0].opacity, smooth: true, drawBorder: false }
+              { color: layerShells[0].color, opacity: layerShells[0].opacity, smooth: true, drawBorder: false, cullBack: true, gloss: 0.58 }
             );
           }
         }
       } else {
-        // Render outer surface of outermost layer
+        // Outer shell
         const outProf = buildProfile(layerShells[0].rOut);
         for (let i = 0; i < outProf.length - 1; i++) {
           for (let j = 0; j < phiSegs; j++) {
@@ -1630,11 +1676,11 @@ export function buildSolidMesh(solid: Figure3DSolid, defaultOpacity = 0.86): Bui
                 capPt(outProf[i + 1].x, outProf[i + 1].rr, p1),
                 capPt(outProf[i + 1].x, outProf[i + 1].rr, p0),
               ],
-              { color: layerShells[0].color, opacity: layerShells[0].opacity, smooth: true, drawBorder: false }
+              { color: layerShells[0].color, opacity: layerShells[0].opacity, smooth: true, drawBorder: false, cullBack: true, gloss: 0.58 }
             );
           }
         }
-        // Render inner cavity wall (cytoplasm)
+        // Inner cavity wall (cytoplasm) pushed slightly back in depth so internal chromosome/plasmids/ribosomes never clip!
         const inProf = buildProfile(rInner);
         for (let i = 0; i < inProf.length - 1; i++) {
           for (let j = 0; j < phiSegs; j++) {
@@ -1647,11 +1693,11 @@ export function buildSolidMesh(solid: Figure3DSolid, defaultOpacity = 0.86): Bui
                 capPt(inProf[i + 1].x, inProf[i + 1].rr, p0),
                 capPt(inProf[i + 1].x, inProf[i + 1].rr, p1),
               ],
-              { color: innerCol, opacity: 0.94, smooth: true, drawBorder: false }
+              { color: innerCol, opacity: 0.98, smooth: true, drawBorder: false, cullBack: true, isInner: true, gloss: 0.14, depthBias: -0.38 }
             );
           }
         }
-        // Clean cutaway wall strips for EVERY concentric layer along both cut edges!
+        // Crisp concentric cross-section cut walls for EVERY layer!
         [phiStart, phiEnd].forEach((edgePhi, eIdx) => {
           layerShells.forEach((sh) => {
             const pOut = buildProfile(sh.rOut);
@@ -1670,23 +1716,30 @@ export function buildSolidMesh(solid: Figure3DSolid, defaultOpacity = 0.86): Bui
                     capPt(pOut[i + 1].x, pOut[i + 1].rr, edgePhi),
                     capPt(pOut[i].x, pOut[i].rr, edgePhi),
                   ];
-              pushFace(q, { color: sh.color, opacity: 0.98, smooth: true, drawBorder: false });
+              pushFace(q, { color: sh.color, opacity: 0.99, smooth: true, drawBorder: false, cutPlane: true, gloss: 0.12, depthBias: 0.04 });
             }
-            // Subtle crisp seam edge along outermost layer boundary
-            if (sh === layerShells[0] || sh === layerShells[layerShells.length - 1]) {
-              for (let i = 0; i < pOut.length - 1; i++) {
-                pushEdge(
-                  capPt(pOut[i].x, pOut[i].rr, edgePhi),
-                  capPt(pOut[i + 1].x, pOut[i + 1].rr, edgePhi),
-                  { color: stroke, width: 1.0 }
-                );
-              }
+            // Crisp dark boundary line along every layer seam so capsule/wall/membrane pop clearly!
+            for (let i = 0; i < pOut.length - 1; i++) {
+              pushEdge(
+                capPt(pOut[i].x, pOut[i].rr, edgePhi),
+                capPt(pOut[i + 1].x, pOut[i + 1].rr, edgePhi),
+                { color: stroke, width: 1.05 }
+              );
             }
           });
+          // Innermost edge seam against cytoplasm
+          const pLast = buildProfile(rInner);
+          for (let i = 0; i < pLast.length - 1; i++) {
+            pushEdge(
+              capPt(pLast[i].x, pLast[i].rr, edgePhi),
+              capPt(pLast[i + 1].x, pLast[i + 1].rr, edgePhi),
+              { color: stroke, width: 0.95 }
+            );
+          }
         });
       }
 
-      // Optional surface pili (short hair-like bristles)
+      // Organic curved tapered surface pili
       if (solid.pili) {
         const pCount = solid.pili.count ?? 36;
         const pLen = solid.pili.length ?? 0.55;
@@ -1699,8 +1752,7 @@ export function buildSolidMesh(solid: Figure3DSolid, defaultOpacity = 0.86): Bui
             Math.abs(x) <= halfL
               ? rOuter
               : Math.sqrt(Math.max(0.04, rOuter * rOuter - Math.pow(Math.abs(x) - halfL, 2)));
-          let phi = (i * 2.39996 + rng() * 0.3) % (Math.PI * 2);
-          // Keep pili off the open cutaway window so they don't block view
+          const phi = (i * 2.39996 + rng() * 0.3) % (Math.PI * 2);
           if (cut !== 'none') {
             const normP = ((phi % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
             const openMin = cut === 'top' ? 0 : cut === 'half' ? (45 * Math.PI) / 180 : (65 * Math.PI) / 180;
@@ -1712,17 +1764,29 @@ export function buildSolidMesh(solid: Figure3DSolid, defaultOpacity = 0.86): Bui
           const ny = radialScale * Math.cos(phi);
           const nz = radialScale * Math.sin(phi);
           const base: Vec3 = [x, localR * Math.cos(phi), zc + localR * Math.sin(phi)];
-          const jitter = 0.85 + rng() * 0.35;
-          const tip: Vec3 = [
-            base[0] + nx * pLen * jitter,
-            base[1] + ny * pLen * jitter,
-            base[2] + nz * pLen * jitter,
+          const jitter = 0.82 + rng() * 0.36;
+          const bendSign = rng() > 0.5 ? 1 : -1;
+          const mid: Vec3 = [
+            base[0] + nx * pLen * jitter * 0.52 + bendSign * 0.06,
+            base[1] + ny * pLen * jitter * 0.52,
+            base[2] + nz * pLen * jitter * 0.52 + bendSign * 0.04,
           ];
-          pushEdge(base, tip, { color: pCol, width: 1.5, alwaysFront: false });
+          const tip: Vec3 = [
+            base[0] + nx * pLen * jitter + bendSign * 0.14,
+            base[1] + ny * pLen * jitter,
+            base[2] + nz * pLen * jitter + bendSign * 0.08,
+          ];
+          pushCurve([base, mid, tip], {
+            color: pCol,
+            widthStart: 0.055,
+            widthEnd: 0.018,
+            opacity: 0.88,
+            depthBias: -0.04,
+          });
         }
       }
 
-      // Optional wavy flagella
+      // Smoothly tapered wavy flagella emerging from tiny basal collar knobs
       if (solid.flagella) {
         const fCount = solid.flagella.count ?? 3;
         const fLen = solid.flagella.length ?? 3.4;
@@ -1736,18 +1800,20 @@ export function buildSolidMesh(solid: Figure3DSolid, defaultOpacity = 0.86): Bui
             const spreadAng = fCount === 1 ? 0 : ((f / (fCount - 1)) - 0.5) * 1.15;
             const yOff = Math.sin(spreadAng) * rOuter * 0.42;
             const zOff = (f - (fCount - 1) / 2) * rOuter * 0.28;
+            const root: Vec3 = [dirSign * (halfL + rOuter * 0.88), yOff, zc + zOff];
+            pushSphere(root, 0.13, { color: 'brown', gloss: 0.45, rimDark: true, depthBias: 0.06 });
             const pts: Vec3[] = [];
-            const steps = 18;
+            const steps = 22;
             for (let s = 0; s <= steps; s++) {
               const u = s / steps;
               const phase = u * fTurns * Math.PI * 2 + f * 1.7;
               pts.push([
-                dirSign * (halfL + rOuter * 0.9 + u * fLen),
-                yOff + Math.sin(phase) * fAmp * (0.4 + 0.7 * u) + dirSign * u * spreadAng * 0.9,
-                zc + zOff + Math.cos(phase * 0.85) * fAmp * 0.65 * (0.4 + 0.7 * u),
+                dirSign * (halfL + rOuter * 0.88 + u * fLen),
+                yOff + Math.sin(phase) * fAmp * (0.35 + 0.72 * u) + dirSign * u * spreadAng * 0.9,
+                zc + zOff + Math.cos(phase * 0.85) * fAmp * 0.65 * (0.35 + 0.72 * u),
               ]);
             }
-            pushTubeSweep(pts, 0.065, fCol, 0.96, 5, false);
+            pushTubeSweep(pts, 0.092, fCol, 0.98, 7, false, 0.022, 0.55, 0.08);
           }
         });
       }
@@ -1773,7 +1839,7 @@ export function buildSolidMesh(solid: Figure3DSolid, defaultOpacity = 0.86): Bui
           rOut: curR,
           rIn,
           color: l.color,
-          opacity: l.opacity ?? 0.95,
+          opacity: l.opacity ?? 0.97,
         });
         curR = rIn;
       }
@@ -1785,9 +1851,8 @@ export function buildSolidMesh(solid: Figure3DSolid, defaultOpacity = 0.86): Bui
       let thetaMin = -Math.PI / 2;
       let thetaMax = Math.PI / 2;
       if (cut === 'front') {
-        // Open front vertical wedge facing camera (-X,-Y) centered around phi = -126 deg
         phiStart = (-70 * Math.PI) / 180;
-        phiEnd = (178 * Math.PI) / 180; // removes ~112 deg wedge toward viewer
+        phiEnd = (178 * Math.PI) / 180;
       } else if (cut === 'half') {
         phiStart = 0;
         phiEnd = Math.PI;
@@ -1798,8 +1863,8 @@ export function buildSolidMesh(solid: Figure3DSolid, defaultOpacity = 0.86): Bui
         phiEnd = (210 * Math.PI) / 180;
       }
 
-      const lonSegs = cut === 'none' ? 22 : 16;
-      const latSegs = 12;
+      const lonSegs = cut === 'none' ? 24 : 20;
+      const latSegs = 14;
       const sPt = (rr: number, t: number, p: number): Vec3 => [
         rr * Math.cos(t) * Math.cos(p),
         rr * Math.cos(t) * Math.sin(p),
@@ -1818,11 +1883,13 @@ export function buildSolidMesh(solid: Figure3DSolid, defaultOpacity = 0.86): Bui
             opacity: layerShells[0].opacity,
             smooth: true,
             drawBorder: false,
+            cullBack: true,
+            gloss: 0.45,
           });
         }
       }
 
-      // Inner shell cavity + cut cross-section walls for every layer
+      // Inner shell cavity + crisp concentric cross-section bands
       if (cut !== 'none' && cut !== 'top') {
         for (let la = 0; la < latSegs; la++) {
           const t0 = thetaMin + (la / latSegs) * (thetaMax - thetaMin);
@@ -1832,13 +1899,16 @@ export function buildSolidMesh(solid: Figure3DSolid, defaultOpacity = 0.86): Bui
             const p1 = phiStart + ((lo + 1) / lonSegs) * (phiEnd - phiStart);
             pushFace([sPt(rInner, t0, p1), sPt(rInner, t0, p0), sPt(rInner, t1, p0), sPt(rInner, t1, p1)], {
               color: innerCol,
-              opacity: 0.94,
+              opacity: 0.98,
               smooth: true,
               drawBorder: false,
+              cullBack: true,
+              isInner: true,
+              gloss: 0.14,
+              depthBias: -0.45,
             });
           }
         }
-        // Cut plane layer bands
         [phiStart, phiEnd].forEach((edgePhi, eIdx) => {
           layerShells.forEach((sh) => {
             for (let la = 0; la < latSegs; la++) {
@@ -1847,50 +1917,53 @@ export function buildSolidMesh(solid: Figure3DSolid, defaultOpacity = 0.86): Bui
               const q = eIdx === 0
                 ? [sPt(sh.rOut, t0, edgePhi), sPt(sh.rOut, t1, edgePhi), sPt(sh.rIn, t1, edgePhi), sPt(sh.rIn, t0, edgePhi)]
                 : [sPt(sh.rIn, t0, edgePhi), sPt(sh.rIn, t1, edgePhi), sPt(sh.rOut, t1, edgePhi), sPt(sh.rOut, t0, edgePhi)];
-              pushFace(q, { color: sh.color, opacity: 0.98, smooth: true, drawBorder: false });
+              pushFace(q, { color: sh.color, opacity: 0.99, smooth: true, drawBorder: false, cutPlane: true, gloss: 0.12, depthBias: 0.04 });
             }
-            if (sh === layerShells[0] || sh === layerShells[layerShells.length - 1]) {
-              for (let la = 0; la < latSegs; la++) {
-                const t0 = thetaMin + (la / latSegs) * (thetaMax - thetaMin);
-                const t1 = thetaMin + ((la + 1) / latSegs) * (thetaMax - thetaMin);
-                pushEdge(sPt(sh.rOut, t0, edgePhi), sPt(sh.rOut, t1, edgePhi), { color: stroke, width: 1.0 });
-              }
+            for (let la = 0; la < latSegs; la++) {
+              const t0 = thetaMin + (la / latSegs) * (thetaMax - thetaMin);
+              const t1 = thetaMin + ((la + 1) / latSegs) * (thetaMax - thetaMin);
+              pushEdge(sPt(sh.rOut, t0, edgePhi), sPt(sh.rOut, t1, edgePhi), { color: stroke, width: 1.05 });
             }
           });
+          for (let la = 0; la < latSegs; la++) {
+            const t0 = thetaMin + (la / latSegs) * (thetaMax - thetaMin);
+            const t1 = thetaMin + ((la + 1) / latSegs) * (thetaMax - thetaMin);
+            pushEdge(sPt(rInner, t0, edgePhi), sPt(rInner, t1, edgePhi), { color: stroke, width: 0.95 });
+          }
         });
       } else if (cut === 'top') {
-        // Horizontal concentric cutaway disk at z = zc
         layerShells.forEach((sh) => {
           for (let lo = 0; lo < lonSegs; lo++) {
             const p0 = (lo / lonSegs) * Math.PI * 2;
             const p1 = ((lo + 1) / lonSegs) * Math.PI * 2;
             pushFace([sPt(sh.rOut, 0, p0), sPt(sh.rOut, 0, p1), sPt(sh.rIn, 0, p1), sPt(sh.rIn, 0, p0)], {
               color: sh.color,
-              opacity: 0.98,
+              opacity: 0.99,
               smooth: true,
               drawBorder: false,
+              cutPlane: true,
             });
           }
         });
         const coreDisk: Vec3[] = [];
         for (let lo = 0; lo < lonSegs; lo++) coreDisk.push(sPt(rInner, 0, (lo / lonSegs) * Math.PI * 2));
-        pushFace(coreDisk, { color: innerCol, opacity: 0.96, smooth: true, drawBorder: false });
+        pushFace(coreDisk, { color: innerCol, opacity: 0.98, smooth: true, drawBorder: false, isInner: true });
       }
 
-      // Optional viral protein spikes radially distributed on the uncut surface!
+      // Realistic 3D tapered viral glycoprotein spikes with flared crown heads (like influenza textbook diagram!)
       if (solid.spikes) {
         const spCount = solid.spikes.count ?? 28;
         const spLen = solid.spikes.length ?? 0.65;
-        const spCol = solid.spikes.color ?? 'brown';
+        const spCol = solid.spikes.color ?? 'olive';
         const spHeadCol = solid.spikes.headColor ?? 'yellow';
-        const spHeadR = solid.spikes.headRadius ?? 0.16;
+        const spHeadR = solid.spikes.headRadius ?? 0.17;
         const dirs = fibonacciSphereDirs(spCount);
         dirs.forEach((d) => {
-          const phi = Math.atan2(d[1], d[0]); // -pi..pi
+          const phi = Math.atan2(d[1], d[0]);
           const theta = Math.asin(Math.max(-1, Math.min(1, d[2])));
           if (cut === 'front') {
             const deg = (phi * 180) / Math.PI;
-            if (deg < -62 && deg > -188) return; // skip open wedge
+            if (deg < -62 && deg > -188) return;
           } else if (cut === 'quarter') {
             const deg = (phi * 180) / Math.PI;
             if (deg < -55 && deg > -155) return;
@@ -1899,14 +1972,21 @@ export function buildSolidMesh(solid: Figure3DSolid, defaultOpacity = 0.86): Bui
           } else if (cut === 'top') {
             if (theta > 0.05) return;
           }
-          const base: Vec3 = [d[0] * rOuter, d[1] * rOuter, zc + d[2] * rOuter];
+          const base: Vec3 = [d[0] * (rOuter - 0.05), d[1] * (rOuter - 0.05), zc + d[2] * (rOuter - 0.05)];
           const tip: Vec3 = [
             d[0] * (rOuter + spLen),
             d[1] * (rOuter + spLen),
             zc + d[2] * (rOuter + spLen),
           ];
-          pushEdge(base, tip, { color: spCol, width: 2.8 });
-          pushMiniSphere(tip, spHeadR, spHeadCol, 0.98, 7, 4);
+          pushCurve([base, tip], {
+            color: spCol,
+            widthStart: 0.11,
+            widthEnd: 0.17,
+            opacity: 0.98,
+            headColor: spHeadCol,
+            headRadius: spHeadR * 1.18,
+            headStyle: 'crown',
+          });
         });
       }
 
@@ -1922,7 +2002,7 @@ export function buildSolidMesh(solid: Figure3DSolid, defaultOpacity = 0.86): Bui
       const isDouble = Boolean(solid.doubleHelix);
       const secCol = solid.secondaryColor ?? 'teal';
       const rungCol = solid.rungColor ?? 'gold';
-      const steps = Math.max(24, Math.min(84, Math.round(turns * 18)));
+      const steps = Math.max(30, Math.min(96, Math.round(turns * 20)));
       const pts1: Vec3[] = [];
       const pts2: Vec3[] = [];
       for (let i = 0; i <= steps; i++) {
@@ -1934,13 +2014,15 @@ export function buildSolidMesh(solid: Figure3DSolid, defaultOpacity = 0.86): Bui
           pts2.push([r * Math.cos(ang + Math.PI), r * Math.sin(ang + Math.PI), z]);
         }
       }
-      pushTubeSweep(pts1, tr, color, opacity, 6, false);
+      pushTubeSweep(pts1, tr, color, opacity, 8, false, tr, 0.85, 0.25);
       if (isDouble) {
-        pushTubeSweep(pts2, tr, secCol, opacity, 6, false);
+        pushTubeSweep(pts2, tr, secCol, opacity, 8, false, tr, 0.85, 0.25);
         const rungCount = Math.max(6, Math.round(turns * 5));
         for (let i = 1; i < rungCount; i++) {
           const idx = Math.floor((i / rungCount) * steps);
-          pushEdge(pts1[idx], pts2[idx], { color: rungCol, width: 2.2 });
+          const mid = vMid(pts1[idx], pts2[idx]);
+          pushTubeSweep([pts1[idx], mid], tr * 0.45, rungCol, 0.98, 6, false, tr * 0.45, 0.65, 0.22);
+          pushTubeSweep([mid, pts2[idx]], tr * 0.45, i % 2 === 0 ? 'teal' : 'coral', 0.98, 6, false, tr * 0.45, 0.65, 0.22);
         }
       }
       if (solid.label) pushLabel([0, 0, h + 0.5], solid.label, color);
@@ -1950,68 +2032,83 @@ export function buildSolidMesh(solid: Figure3DSolid, defaultOpacity = 0.86): Bui
     case 'capsid_helix': {
       const r = solid.radius ?? 1.45;
       const h = solid.height ?? 4.6;
-      const rows = Math.max(4, Math.min(18, solid.rows ?? 9));
+      const rows = Math.max(4, Math.min(18, solid.rows ?? 10));
       const perTurn = Math.max(8, Math.min(20, solid.subunitsPerTurn ?? 12));
-      const beadRx = (r * 0.42);
-      const beadRy = (2 * Math.PI * r) / (perTurn * 2.05);
-      const beadRz = (h / rows) * 0.52;
+      const beadRx = (2 * Math.PI * r) / (perTurn * 1.92);
+      const beadRy = (h / rows) * 0.58;
 
-      // Inner dark core so gaps read as hollow tube
-      const coreSegs = 14;
+      // Dark hollow recessed core cylinder so gaps & top opening look authentic!
+      const coreSegs = 20;
       const bot: Vec3[] = [];
       const top: Vec3[] = [];
+      const innerR = r * 0.78;
       for (let i = 0; i < coreSegs; i++) {
         const a = (i / coreSegs) * Math.PI * 2;
-        bot.push([r * 0.58 * Math.cos(a), r * 0.58 * Math.sin(a), 0]);
-        top.push([r * 0.58 * Math.cos(a), r * 0.58 * Math.sin(a), h * 0.96]);
+        bot.push([innerR * Math.cos(a), innerR * Math.sin(a), 0]);
+        top.push([innerR * Math.cos(a), innerR * Math.sin(a), h * 0.97]);
       }
       for (let i = 0; i < coreSegs; i++) {
         const j = (i + 1) % coreSegs;
         pushFace([bot[i], bot[j], top[j], top[i]], {
           color: 'olive',
-          opacity: 0.94,
+          opacity: 0.99,
           smooth: true,
           drawBorder: false,
+          cullBack: true,
+          isInner: true,
+          depthBias: -0.25,
         });
       }
+      // Dark recessed top hollow ring so blue RNA visibly emerges from inside the hollow center!
+      pushFace(top, { color: 'ink', opacity: 0.92, smooth: true, drawBorder: false, isInner: true, depthBias: -0.18 });
+      pushFace([...bot].reverse(), { color: 'olive', opacity: 0.98, smooth: true, drawBorder: false, isInner: true, depthBias: -0.25 });
 
-      // Helically stacked rounded capsomere protein subunits!
+      // Helically stacked silky-smooth glossy oval capsomere sprites!
       const total = rows * perTurn;
       for (let i = 0; i < total; i++) {
         const u = i / total;
         const ang = (i / perTurn) * Math.PI * 2;
-        const z = u * h + beadRz * 0.45;
+        const z = u * h + beadRy * 0.45;
         const radial: Vec3 = [Math.cos(ang), Math.sin(ang), 0];
         const pos: Vec3 = [r * radial[0], r * radial[1], z];
-        pushEllipsoidBead(pos, radial, beadRx, beadRy, beadRz, color, 0.96);
+        pushSphere(pos, beadRy, {
+          color,
+          opacity: 0.98,
+          rx: beadRx * 1.18,
+          ry: beadRy * 1.06,
+          dir: [-Math.sin(ang), Math.cos(ang), 0.12],
+          rimDark: true,
+          gloss: 0.72,
+          depthBias: 0.02,
+        });
       }
 
-      // Optional protruding blue RNA helix out the top!
+      // Glossy blue helical RNA strand emerging smoothly from the dark hollow top!
       if (solid.showAxis !== false) {
-        const rnaCol = solid.secondaryColor ?? 'cyan';
+        const rnaCol = solid.secondaryColor ?? 'blue';
         const rnaPts: Vec3[] = [];
-        const steps = 42;
+        const steps = 48;
         for (let i = 0; i <= steps; i++) {
           const u = i / steps;
           const ang = u * 3.8 * Math.PI * 2;
           rnaPts.push([
-            r * 0.42 * Math.cos(ang),
-            r * 0.42 * Math.sin(ang),
-            h * 0.78 + u * (h * 0.48),
+            r * 0.44 * Math.cos(ang),
+            r * 0.44 * Math.sin(ang),
+            h * 0.9 + u * (h * 0.44),
           ]);
         }
-        pushTubeSweep(rnaPts, 0.085, rnaCol, 0.98, 5, false);
+        pushTubeSweep(rnaPts, 0.095, rnaCol, 0.99, 7, false, 0.075, 0.88, 0.25);
       }
 
-      if (solid.label) pushLabel([0, 0, h * 1.32], solid.label, color);
+      if (solid.label) pushLabel([0, 0, h * 1.38], solid.label, color);
       break;
     }
 
     case 'tube3d': {
       const rawPath = solid.path ?? [];
       if (rawPath.length >= 2) {
-        const smooth = sampleSmoothPath(rawPath, rawPath.length > 25 ? 2 : 4);
-        pushTubeSweep(smooth, solid.tubeRadius ?? 0.12, color, opacity, 6, Boolean(solid.closed));
+        const smooth = sampleSmoothPath(rawPath, rawPath.length > 25 ? 2 : rawPath.length <= 6 ? 6 : 4);
+        pushTubeSweep(smooth, solid.tubeRadius ?? 0.12, color, opacity, 8, Boolean(solid.closed), solid.tubeRadius ?? 0.12, 0.68, 0.22);
       }
       if (solid.label && rawPath.length > 0) {
         const mid = rawPath[Math.floor(rawPath.length / 2)];
@@ -2030,7 +2127,6 @@ export function buildSolidMesh(solid: Figure3DSolid, defaultOpacity = 0.86): Bui
         const spread = solid.spread ?? [2.2, 1.0, 0.8];
         const rng = makeRng(solid.seed ?? 7);
         for (let i = 0; i < cnt; i++) {
-          // Random point inside ellipsoid
           const u = rng();
           const v = rng();
           const w = Math.cbrt(rng());
@@ -2043,7 +2139,15 @@ export function buildSolidMesh(solid: Figure3DSolid, defaultOpacity = 0.86): Bui
           ]);
         }
       }
-      centers.forEach((c) => pushMiniSphere(c, itemR, color, opacity, 6, 4));
+      centers.forEach((c) =>
+        pushSphere(c, itemR, {
+          color,
+          opacity,
+          rimDark: true,
+          gloss: 0.78,
+          depthBias: 0.28,
+        })
+      );
       if (solid.label) pushLabel([0, 0, (solid.spread?.[2] ?? 0.8) + 0.5], solid.label, color);
       break;
     }
@@ -2055,19 +2159,48 @@ export function buildSolidMesh(solid: Figure3DSolid, defaultOpacity = 0.86): Bui
       const thick = solid.thickness ?? 0.42;
       const cut = solid.cutaway ?? 'none';
       const innerCol = solid.innerColor ?? 'beige';
-      const sub = rawPath.length > 16 ? 2 : 3;
-      const pts = sampleSmoothPath(rawPath, sub);
+      const sub = rawPath.length > 16 ? 2 : rawPath.length <= 6 ? 6 : 4;
+      const basePts = sampleSmoothPath(rawPath, sub);
 
-      const sampleWidth = (idx: number): number => {
-        const f = (idx / Math.max(1, pts.length - 1)) * (widths.length - 1);
+      // Build rounded organic head/tail lobe extensions so Planaria never looks like cut square tape!
+      const rawSampleWidth = (idx: number): number => {
+        const f = (idx / Math.max(1, basePts.length - 1)) * (widths.length - 1);
         const i0 = Math.floor(f);
         const i1 = Math.min(widths.length - 1, i0 + 1);
         const t = f - i0;
         return widths[i0] * (1 - t) + widths[i1] * t;
       };
 
+      const pts: Vec3[] = [];
+      const ws: number[] = [];
+
+      // Rounded tail/start cap
+      const startTan = vNorm(vSub(basePts[1], basePts[0]));
+      const startW = rawSampleWidth(0);
+      const startCapLen = Math.min(0.65, Math.max(0.28, startW * 0.48));
+      for (let k = 3; k >= 1; k--) {
+        const t = k / 3; // 1 -> tip, 0 -> base
+        pts.push(vSub(basePts[0], vScale(startTan, startCapLen * t)));
+        ws.push(Math.max(0.08, startW * Math.sqrt(Math.max(0.02, 1 - t * t))));
+      }
+      for (let i = 0; i < basePts.length; i++) {
+        pts.push(basePts[i]);
+        ws.push(rawSampleWidth(i));
+      }
+      // Rounded head/end cap
+      const endTan = vNorm(vSub(basePts[basePts.length - 1], basePts[basePts.length - 2]));
+      const endW = rawSampleWidth(basePts.length - 1);
+      const endCapLen = Math.min(0.75, Math.max(0.32, endW * 0.55));
+      for (let k = 1; k <= 3; k++) {
+        const t = k / 3;
+        pts.push(vAdd(basePts[basePts.length - 1], vScale(endTan, endCapLen * t)));
+        ws.push(Math.max(0.1, endW * Math.sqrt(Math.max(0.02, 1 - t * t))));
+      }
+
       const topL: Vec3[] = [];
       const topR: Vec3[] = [];
+      const inL: Vec3[] = [];
+      const inR: Vec3[] = [];
       const botL: Vec3[] = [];
       const botR: Vec3[] = [];
       const topCenter: Vec3[] = [];
@@ -2076,33 +2209,97 @@ export function buildSolidMesh(solid: Figure3DSolid, defaultOpacity = 0.86): Bui
         const next = pts[Math.min(pts.length - 1, i + 1)];
         const tangent = vNorm(vSub(next, prev));
         const sideDir = vNorm(vCross([0, 0, 1], tangent));
-        const hw = sampleWidth(i) * 0.5;
+        const hw = ws[i] * 0.5;
+        const inset = Math.max(0.04, hw * 0.8);
         const p = pts[i];
         topL.push(vAdd(p, vAdd(vScale(sideDir, hw), [0, 0, thick * 0.5])));
         topR.push(vAdd(p, vAdd(vScale(sideDir, -hw), [0, 0, thick * 0.5])));
-        botL.push(vAdd(p, vAdd(vScale(sideDir, hw * 0.92), [0, 0, -thick * 0.5])));
-        botR.push(vAdd(p, vAdd(vScale(sideDir, -hw * 0.92), [0, 0, -thick * 0.5])));
-        topCenter.push(vAdd(p, [0, 0, thick * 0.62]));
+        inL.push(vAdd(p, vAdd(vScale(sideDir, inset), [0, 0, thick * 0.5])));
+        inR.push(vAdd(p, vAdd(vScale(sideDir, -inset), [0, 0, thick * 0.5])));
+        botL.push(vAdd(p, vAdd(vScale(sideDir, hw * 0.9), [0, 0, -thick * 0.5])));
+        botR.push(vAdd(p, vAdd(vScale(sideDir, -hw * 0.9), [0, 0, -thick * 0.5])));
+        topCenter.push(vAdd(p, [0, 0, thick * 0.65]));
       }
 
       for (let i = 0; i < pts.length - 1; i++) {
-        // Bottom
-        pushFace([botL[i], botR[i], botR[i + 1], botL[i + 1]], { color, opacity: 0.96, smooth: true, drawBorder: false });
-        // Sides
-        pushFace([botL[i], botL[i + 1], topL[i + 1], topL[i]], { color, opacity: 0.96, smooth: true, drawBorder: false });
-        pushFace([botR[i + 1], botR[i], topR[i], topR[i + 1]], { color, opacity: 0.96, smooth: true, drawBorder: false });
+        // Bottom belly
+        pushFace([botL[i], botR[i], botR[i + 1], botL[i + 1]], {
+          color,
+          opacity: 0.98,
+          smooth: true,
+          drawBorder: false,
+          depthBias: -0.42,
+        });
+        // Smooth organic flanks
+        pushFace([botL[i], botL[i + 1], topL[i + 1], topL[i]], {
+          color,
+          opacity: 0.98,
+          smooth: true,
+          drawBorder: false,
+          gloss: 0.35,
+          depthBias: -0.34,
+        });
+        pushFace([botR[i + 1], botR[i], topR[i], topR[i + 1]], {
+          color,
+          opacity: 0.98,
+          smooth: true,
+          drawBorder: false,
+          gloss: 0.35,
+          depthBias: -0.34,
+        });
         if (cut !== 'none') {
-          // Flat cutaway exposed interior floor!
-          pushFace([topL[i], topL[i + 1], topR[i + 1], topR[i]], { color: innerCol, opacity: 0.96, smooth: true, drawBorder: false });
+          // Sculpted raised outer body wall rim + inset beige anatomical bed!
+          pushFace([topL[i], topL[i + 1], inL[i + 1], inL[i]], {
+            color,
+            opacity: 0.99,
+            smooth: true,
+            drawBorder: false,
+            cutPlane: true,
+            depthBias: -0.3,
+          });
+          pushFace([inR[i], inR[i + 1], topR[i + 1], topR[i]], {
+            color,
+            opacity: 0.99,
+            smooth: true,
+            drawBorder: false,
+            cutPlane: true,
+            depthBias: -0.3,
+          });
+          pushFace([inL[i], inL[i + 1], inR[i + 1], inR[i]], {
+            color: innerCol,
+            opacity: 0.99,
+            smooth: true,
+            drawBorder: false,
+            isInner: true,
+            depthBias: -0.35,
+          });
         } else {
-          // Rounded organic dorsal surface
-          pushFace([topL[i], topL[i + 1], topCenter[i + 1], topCenter[i]], { color, opacity, smooth: true, drawBorder: false });
-          pushFace([topCenter[i], topCenter[i + 1], topR[i + 1], topR[i]], { color, opacity, smooth: true, drawBorder: false });
+          // Rounded smooth dorsal surface (slight negative bias so nervous cords & ganglia in Q41 stay crisply visible on top!)
+          pushFace([topL[i], topL[i + 1], topCenter[i + 1], topCenter[i]], {
+            color,
+            opacity,
+            smooth: true,
+            drawBorder: false,
+            gloss: 0.32,
+            depthBias: -0.35,
+          });
+          pushFace([topCenter[i], topCenter[i + 1], topR[i + 1], topR[i]], {
+            color,
+            opacity,
+            smooth: true,
+            drawBorder: false,
+            gloss: 0.32,
+            depthBias: -0.35,
+          });
         }
-        // Subtle organic outline along flanks
-        pushEdge(topL[i], topL[i + 1], { color: stroke, width: 1.3 });
-        pushEdge(topR[i], topR[i + 1], { color: stroke, width: 1.3 });
+        // Continuous outer contour edge
+        pushEdge(topL[i], topL[i + 1], { color: stroke, width: 1.45 });
+        pushEdge(topR[i], topR[i + 1], { color: stroke, width: 1.45 });
       }
+      // Close rounded end seams
+      pushEdge(topL[0], topR[0], { color: stroke, width: 1.45 });
+      pushEdge(topL[pts.length - 1], topR[pts.length - 1], { color: stroke, width: 1.45 });
+
       if (solid.label) {
         const mid = pts[Math.floor(pts.length / 2)];
         pushLabel(vAdd(mid, [0, 0, thick + 0.5]), solid.label, color);
@@ -2111,7 +2308,7 @@ export function buildSolidMesh(solid: Figure3DSolid, defaultOpacity = 0.86): Bui
     }
   }
 
-  return { faces, edges, labels, points };
+  return { faces, edges, spheres, curves, labels, points };
 }
 
 /* ================================================================== */

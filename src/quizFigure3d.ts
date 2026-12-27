@@ -1,28 +1,33 @@
 import type {
+  Figure3DColor,
+  Figure3DCutawayMode,
   Figure3DDimensionLabels,
   Figure3DElement,
+  Figure3DFlagellaConfig,
+  Figure3DLayer,
+  Figure3DPiliConfig,
   Figure3DPoint,
   Figure3DSolid,
   Figure3DSolidType,
+  Figure3DSpikesConfig,
   Figure3DView,
-  FigureColor,
   QuizFigure,
   Vec3,
 } from './types';
 import { toNumber } from './quizChart';
 
 export const FIGURE3D_LIMITS = {
-  maxSolids: 40,
+  maxSolids: 60,
   maxPoints: 500,
   maxElements: 500,
-  maxPolyVertices: 400,
-  maxPolyFaces: 400,
-  label: 60,
-  id: 32,
+  maxPolyVertices: 500,
+  maxPolyFaces: 500,
+  label: 80,
+  id: 40,
   coordAbs: 1000,
 } as const;
 
-const VALID_COLORS = new Set<FigureColor>([
+const VALID_COLORS = new Set<Figure3DColor>([
   'ink',
   'blue',
   'green',
@@ -31,22 +36,63 @@ const VALID_COLORS = new Set<FigureColor>([
   'red',
   'gray',
   'white',
+  'orange',
+  'teal',
+  'brown',
+  'lime',
+  'pink',
+  'cyan',
+  'yellow',
+  'coral',
+  'olive',
+  'beige',
+  'navy',
 ]);
 
-const COLOR_ALIASES: Record<string, FigureColor> = {
+const COLOR_ALIASES: Record<string, Figure3DColor> = {
   black: 'ink',
   dark: 'ink',
   slate: 'ink',
+  أسود: 'ink',
   sky: 'blue',
-  cyan: 'blue',
+  أزرق: 'blue',
+  cyan: 'cyan',
+  سماوي: 'cyan',
+  turquoise: 'teal',
+  teal: 'teal',
+  تركواز: 'teal',
   emerald: 'green',
-  yellow: 'gold',
+  أخضر: 'green',
+  lime: 'lime',
+  ليموني: 'lime',
+  yellow: 'yellow',
+  أصفر: 'yellow',
   amber: 'gold',
-  orange: 'gold',
+  ذهبي: 'gold',
+  orange: 'orange',
+  برتقالي: 'orange',
+  brown: 'brown',
+  بني: 'brown',
+  olive: 'olive',
+  زيتوني: 'olive',
+  beige: 'beige',
+  tan: 'beige',
+  cream: 'beige',
+  بيج: 'beige',
+  coral: 'coral',
+  salmon: 'coral',
+  مرجاني: 'coral',
   violet: 'purple',
-  pink: 'red',
-  rose: 'red',
+  بنفسجي: 'purple',
+  pink: 'pink',
+  rose: 'pink',
+  وردي: 'pink',
+  أحمر: 'red',
   grey: 'gray',
+  رمادي: 'gray',
+  navy: 'navy',
+  كحلي: 'navy',
+  أبيض: 'white',
   transparent: 'white',
 };
 
@@ -88,7 +134,9 @@ const SOLID_TYPE_ALIASES: Record<string, Figure3DSolidType> = {
   'ثماني وجوه': 'octahedron',
   torus: 'torus',
   donut: 'torus',
+  plasmid: 'torus',
   طوق: 'torus',
+  بلازميد: 'torus',
   plane: 'plane',
   floor: 'plane',
   cross_section: 'plane',
@@ -97,6 +145,62 @@ const SOLID_TYPE_ALIASES: Record<string, Figure3DSolidType> = {
   custom: 'polyhedron',
   mesh: 'polyhedron',
   مجسم: 'polyhedron',
+  // Organic / Biology 3D types
+  capsule: 'capsule',
+  bacterium: 'capsule',
+  bacteria: 'capsule',
+  rod: 'capsule',
+  prokaryote: 'capsule',
+  كبسولة: 'capsule',
+  بكتيريا: 'capsule',
+  'خلية بكتيرية': 'capsule',
+  cutaway_sphere: 'cutaway_sphere',
+  cut_sphere: 'cutaway_sphere',
+  virus: 'cutaway_sphere',
+  virus_sphere: 'cutaway_sphere',
+  cell: 'cutaway_sphere',
+  فيروس: 'cutaway_sphere',
+  خلية: 'cutaway_sphere',
+  'كرة مقطوعة': 'cutaway_sphere',
+  helix: 'helix',
+  dna: 'helix',
+  rna: 'helix',
+  spiral: 'helix',
+  coil: 'helix',
+  حلزون: 'helix',
+  'مادة وراثية': 'helix',
+  capsid_helix: 'capsid_helix',
+  tmv: 'capsid_helix',
+  helical_virus: 'capsid_helix',
+  capsid: 'capsid_helix',
+  'محفظة حلزونية': 'capsid_helix',
+  tube3d: 'tube3d',
+  tube: 'tube3d',
+  chromosome: 'tube3d',
+  flagellum: 'tube3d',
+  nerve: 'tube3d',
+  vessel: 'tube3d',
+  أنبوب: 'tube3d',
+  انبوب: 'tube3d',
+  كروموسوم: 'tube3d',
+  سوط: 'tube3d',
+  cluster: 'cluster',
+  ribosomes: 'cluster',
+  particles: 'cluster',
+  granules: 'cluster',
+  dots3d: 'cluster',
+  رايبوسومات: 'cluster',
+  حبيبات: 'cluster',
+  تجمع: 'cluster',
+  ribbon3d: 'ribbon3d',
+  ribbon: 'ribbon3d',
+  flatworm: 'ribbon3d',
+  planaria: 'ribbon3d',
+  worm: 'ribbon3d',
+  organic_body: 'ribbon3d',
+  شريط: 'ribbon3d',
+  دودة: 'ribbon3d',
+  بلاناريا: 'ribbon3d',
 };
 
 function cleanStr(v: unknown, max: number): string {
@@ -115,20 +219,31 @@ function clampPos(n: number | null, fallback: number, min = 0.05, max = 500): nu
   return Math.max(min, Math.min(max, +n.toFixed(4)));
 }
 
-function normColor(raw: unknown, fallback: FigureColor = 'blue'): FigureColor {
+function normColor(raw: unknown, fallback: Figure3DColor = 'blue'): Figure3DColor {
   if (typeof raw !== 'string') return fallback;
   const k = raw.trim().toLowerCase();
-  if (VALID_COLORS.has(k as FigureColor)) return k as FigureColor;
+  if (VALID_COLORS.has(k as Figure3DColor)) return k as Figure3DColor;
   return COLOR_ALIASES[k] ?? fallback;
 }
 
-function normFill(raw: unknown): FigureColor | 'none' | undefined {
+function normFill(raw: unknown): Figure3DColor | 'none' | undefined {
   if (raw === undefined || raw === null || raw === '') return undefined;
   if (typeof raw !== 'string') return undefined;
   const k = raw.trim().toLowerCase();
   if (k === 'none' || k === 'transparent' || k === 'بلا') return 'none';
-  if (VALID_COLORS.has(k as FigureColor)) return k as FigureColor;
+  if (VALID_COLORS.has(k as Figure3DColor)) return k as Figure3DColor;
   return COLOR_ALIASES[k];
+}
+
+function normCutaway(raw: unknown): Figure3DCutawayMode | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const k = raw.trim().toLowerCase();
+  if (k === 'quarter' || k === 'ربع') return 'quarter';
+  if (k === 'half' || k === 'نصف') return 'half';
+  if (k === 'front' || k === 'أمامي' || k === 'open') return 'front';
+  if (k === 'top' || k === 'علوي') return 'top';
+  if (k === 'none' || k === 'لا') return 'none';
+  return undefined;
 }
 
 function unwrapArr(raw: unknown): unknown[] {
@@ -223,6 +338,7 @@ export function parseFigure3DView(raw: unknown): Figure3DView | undefined {
     ...(typeof o.wireframe === 'boolean' ? { wireframe: o.wireframe } : {}),
     ...(typeof o.showHiddenEdges === 'boolean' ? { showHiddenEdges: o.showHiddenEdges } : {}),
     ...(typeof o.showShadow === 'boolean' ? { showShadow: o.showShadow } : {}),
+    ...(typeof o.showCallouts === 'boolean' ? { showCallouts: o.showCallouts } : {}),
     ...(opacity !== null ? { opacity: Math.max(0.05, Math.min(1, +opacity.toFixed(2))) } : {}),
   };
   return Object.keys(out).length > 0 ? out : undefined;
@@ -386,6 +502,118 @@ export function parseFigure3DParts(o: Record<string, unknown>): {
       solid.vertices = vertices;
       solid.faces = faces;
       if (edges.length > 0) solid.edges = edges;
+    } else if (mappedType === 'capsule' || mappedType === 'cutaway_sphere') {
+      solid.radius = clampPos(toNumber(so.radius ?? so.r), mappedType === 'capsule' ? 1.5 : 2.5);
+      if (mappedType === 'capsule') {
+        solid.length = clampPos(toNumber(so.length ?? so.height ?? so.width), 4.6);
+      }
+      const cut = normCutaway(so.cutaway);
+      if (cut) solid.cutaway = cut;
+      if (so.innerColor) solid.innerColor = normColor(so.innerColor, 'beige');
+      if (typeof so.smoothOnly === 'boolean') solid.smoothOnly = so.smoothOnly;
+
+      if (Array.isArray(so.layers)) {
+        const layers: Figure3DLayer[] = [];
+        for (const rl of so.layers.slice(0, 8)) {
+          if (!rl || typeof rl !== 'object') continue;
+          const lo = rl as Record<string, unknown>;
+          const th = clampPos(toNumber(lo.thickness ?? lo.t), 0.14, 0.02, 2);
+          const col = normColor(lo.color, 'yellow');
+          const op = toNumber(lo.opacity);
+          const lbl = cleanStr(lo.label, FIGURE3D_LIMITS.label);
+          layers.push({
+            thickness: th,
+            color: col,
+            ...(op !== null ? { opacity: Math.max(0.05, Math.min(1, +op.toFixed(2))) } : {}),
+            ...(lbl ? { label: lbl } : {}),
+          });
+        }
+        if (layers.length > 0) solid.layers = layers;
+      }
+
+      if (so.spikes && typeof so.spikes === 'object') {
+        const sk = so.spikes as Record<string, unknown>;
+        const sp: Figure3DSpikesConfig = {
+          count: Math.max(4, Math.min(80, Math.round(toNumber(sk.count) ?? 28))),
+          length: clampPos(toNumber(sk.length), 0.65, 0.1, 4),
+          color: sk.color ? normColor(sk.color, 'brown') : undefined,
+          headColor: sk.headColor ? normColor(sk.headColor, 'yellow') : undefined,
+          headRadius: clampPos(toNumber(sk.headRadius), 0.15, 0.04, 1),
+        };
+        solid.spikes = sp;
+      }
+
+      if (so.pili && typeof so.pili === 'object') {
+        const pk = so.pili as Record<string, unknown>;
+        const pi: Figure3DPiliConfig = {
+          count: Math.max(4, Math.min(120, Math.round(toNumber(pk.count) ?? 38))),
+          length: clampPos(toNumber(pk.length), 0.55, 0.1, 3),
+          color: pk.color ? normColor(pk.color, 'brown') : undefined,
+        };
+        solid.pili = pi;
+      }
+
+      if (so.flagella && typeof so.flagella === 'object') {
+        const fk = so.flagella as Record<string, unknown>;
+        const endRaw = String(fk.end ?? 'right').toLowerCase();
+        const fl: Figure3DFlagellaConfig = {
+          count: Math.max(1, Math.min(8, Math.round(toNumber(fk.count) ?? 3))),
+          length: clampPos(toNumber(fk.length), 3.2, 0.5, 10),
+          amplitude: clampPos(toNumber(fk.amplitude), 0.45, 0.05, 2.5),
+          turns: clampPos(toNumber(fk.turns), 2.2, 0.5, 6),
+          color: fk.color ? normColor(fk.color, 'olive') : undefined,
+          end: endRaw === 'left' || endRaw === 'both' ? endRaw : 'right',
+        };
+        solid.flagella = fl;
+      }
+    } else if (mappedType === 'helix') {
+      solid.radius = clampPos(toNumber(so.radius ?? so.r), 1.0);
+      solid.height = clampPos(toNumber(so.height ?? so.length ?? so.h), 4.5);
+      solid.tubeRadius = clampPos(toNumber(so.tubeRadius ?? so.thickness), 0.12, 0.03, 0.8);
+      solid.turns = clampPos(toNumber(so.turns), 3.2, 0.5, 12);
+      if (so.doubleHelix === true || rawType === 'dna') solid.doubleHelix = true;
+      if (so.secondaryColor) solid.secondaryColor = normColor(so.secondaryColor, 'teal');
+      if (so.rungColor) solid.rungColor = normColor(so.rungColor, 'gold');
+    } else if (mappedType === 'capsid_helix') {
+      solid.radius = clampPos(toNumber(so.radius ?? so.r), 1.45);
+      solid.height = clampPos(toNumber(so.height ?? so.length ?? so.h), 4.6);
+      solid.rows = Math.max(3, Math.min(20, Math.round(toNumber(so.rows) ?? 10)));
+      solid.subunitsPerTurn = Math.max(6, Math.min(24, Math.round(toNumber(so.subunitsPerTurn) ?? 12)));
+      if (so.secondaryColor) solid.secondaryColor = normColor(so.secondaryColor, 'cyan');
+      if (typeof so.showAxis === 'boolean') solid.showAxis = so.showAxis;
+    } else if (mappedType === 'tube3d') {
+      const rawPath = Array.isArray(so.path) ? so.path : [];
+      const path: Vec3[] = rawPath.slice(0, 120).map((pt) => parseVec3(pt));
+      if (path.length < 2) {
+        warnings.push('أنبوب ثلاثي الأبعاد (tube3d) يحتاج نقطتين على الأقل في path.');
+        continue;
+      }
+      solid.path = path;
+      solid.tubeRadius = clampPos(toNumber(so.tubeRadius ?? so.radius ?? so.r), 0.12, 0.02, 2);
+      if (so.closed === true) solid.closed = true;
+    } else if (mappedType === 'cluster') {
+      if (Array.isArray(so.centers) && so.centers.length > 0) {
+        solid.centers = so.centers.slice(0, 160).map((c) => parseVec3(c));
+      }
+      solid.count = Math.max(1, Math.min(120, Math.round(toNumber(so.count) ?? 20)));
+      solid.itemRadius = clampPos(toNumber(so.itemRadius ?? so.radius ?? so.r), 0.12, 0.03, 1.5);
+      solid.spread = so.spread !== undefined ? parseVec3(so.spread, [2.2, 1.0, 0.8]) : [2.2, 1.0, 0.8];
+      solid.seed = Math.round(toNumber(so.seed) ?? 7);
+    } else if (mappedType === 'ribbon3d') {
+      const rawPath = Array.isArray(so.path) ? so.path : [];
+      const path: Vec3[] = rawPath.slice(0, 60).map((pt) => parseVec3(pt));
+      if (path.length < 2) {
+        warnings.push('جسم شريطي عضوي (ribbon3d) يحتاج نقطتين على الأقل في path.');
+        continue;
+      }
+      solid.path = path;
+      if (Array.isArray(so.widths)) {
+        solid.widths = so.widths.slice(0, path.length).map((w) => clampPos(toNumber(w), 0.8, 0.05, 6));
+      }
+      solid.thickness = clampPos(toNumber(so.thickness ?? so.height), 0.45, 0.05, 4);
+      if (so.innerColor) solid.innerColor = normColor(so.innerColor, 'beige');
+      const cut = normCutaway(so.cutaway);
+      if (cut) solid.cutaway = cut;
     }
 
     solids3d.push(solid);
@@ -516,6 +744,30 @@ export function parseFigure3DParts(o: Record<string, unknown>): {
         text,
         ...(color ? { color } : {}),
       });
+    } else if (t === 'callout3d' || t === 'callout' || t === 'leader' || t === 'annotation') {
+      const text = cleanStr(eo.text ?? eo.label, FIGURE3D_LIMITS.label);
+      if (!text) continue;
+      let target: Vec3 | string | null = null;
+      if (typeof eo.target === 'string') {
+        const tid = cleanStr(eo.target, FIGURE3D_LIMITS.id);
+        if (tid && usedIds.has(tid)) target = tid;
+      } else if (eo.target !== undefined) {
+        target = parseVec3(eo.target);
+      } else if (typeof eo.point === 'string' && usedIds.has(cleanStr(eo.point, FIGURE3D_LIMITS.id))) {
+        target = cleanStr(eo.point, FIGURE3D_LIMITS.id);
+      }
+      if (target === null) continue;
+      const at = eo.at !== undefined ? parseVec3(eo.at) : undefined;
+      const offset = eo.offset !== undefined ? parseVec3(eo.offset) : undefined;
+      const color = eo.color ? normColor(eo.color, 'blue') : undefined;
+      elements3d.push({
+        type: 'callout3d',
+        target,
+        ...(at ? { at } : {}),
+        ...(offset ? { offset } : {}),
+        text,
+        ...(color ? { color } : {}),
+      });
     }
   }
 
@@ -598,8 +850,8 @@ export function rotateVec3Euler(p: Vec3, rotDeg?: Vec3): Vec3 {
 
 export interface MeshFace {
   pts: Vec3[];
-  color: FigureColor;
-  stroke?: FigureColor;
+  color: Figure3DColor;
+  stroke?: Figure3DColor;
   opacity: number;
   drawBorder?: boolean;
   /** للحفاظ على عدم إظهار حدود داخلية على الأسطوانة/المخروط/الكرة */
@@ -609,7 +861,7 @@ export interface MeshFace {
 export interface MeshEdge {
   a: Vec3;
   b: Vec3;
-  color: FigureColor;
+  color: Figure3DColor;
   dashed?: boolean;
   width?: number;
   /** حافة خلفية/مساعدة تُرسم متقطعة تلقائياً في وضع showHidden */
@@ -621,7 +873,7 @@ export interface MeshEdge {
 export interface MeshLabel {
   pos: Vec3;
   text: string;
-  color: FigureColor;
+  color: Figure3DColor;
 }
 
 export interface BuiltSolidMesh {
@@ -631,11 +883,62 @@ export interface BuiltSolidMesh {
   points: Vec3[];
 }
 
+function makeRng(seed: number): () => number {
+  let s = (Math.abs(Math.floor(seed)) || 7) % 2147483647;
+  return () => {
+    s = (s * 16807) % 2147483647;
+    return (s - 1) / 2147483646;
+  };
+}
+
+function fibonacciSphereDirs(n: number): Vec3[] {
+  const dirs: Vec3[] = [];
+  const golden = Math.PI * (3 - Math.sqrt(5));
+  for (let i = 0; i < n; i++) {
+    const z = 1 - ((i + 0.5) / n) * 2;
+    const rr = Math.sqrt(Math.max(0, 1 - z * z));
+    const theta = golden * i;
+    dirs.push([Math.cos(theta) * rr, Math.sin(theta) * rr, z]);
+  }
+  return dirs;
+}
+
+function sampleSmoothPath(pts: Vec3[], subdivisions = 4): Vec3[] {
+  if (pts.length <= 2 || subdivisions <= 1) return pts;
+  const out: Vec3[] = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[Math.max(0, i - 1)];
+    const p1 = pts[i];
+    const p2 = pts[i + 1];
+    const p3 = pts[Math.min(pts.length - 1, i + 2)];
+    for (let s = 0; s < subdivisions; s++) {
+      const t = s / subdivisions;
+      const t2 = t * t;
+      const t3 = t2 * t;
+      out.push([
+        0.5 * (2 * p1[0] + (-p0[0] + p2[0]) * t + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3),
+        0.5 * (2 * p1[1] + (-p0[1] + p2[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3),
+        0.5 * (2 * p1[2] + (-p0[2] + p2[2]) * t + (2 * p0[2] - 5 * p1[2] + 4 * p2[2] - p3[2]) * t2 + (-p0[2] + 3 * p1[2] - 3 * p2[2] + p3[2]) * t3),
+      ]);
+    }
+  }
+  out.push(pts[pts.length - 1]);
+  return out;
+}
+
+function perpFrame(tangent: Vec3): [Vec3, Vec3] {
+  const t = vNorm(tangent);
+  const up: Vec3 = Math.abs(t[2]) > 0.9 ? [1, 0, 0] : [0, 0, 1];
+  const n = vNorm(vCross(t, up));
+  const b = vNorm(vCross(t, n));
+  return [n, b];
+}
+
 export function buildSolidMesh(solid: Figure3DSolid, defaultOpacity = 0.86): BuiltSolidMesh {
   const origin: Vec3 = solid.origin ?? [0, 0, 0];
   const rot = solid.rotation;
-  const color: FigureColor = solid.color ?? 'blue';
-  const stroke: FigureColor = solid.stroke ?? 'ink';
+  const color: Figure3DColor = solid.color ?? 'blue';
+  const stroke: Figure3DColor = solid.stroke ?? 'ink';
   const opacity = solid.opacity ?? defaultOpacity;
   const dims = solid.dimensionLabels;
 
@@ -671,9 +974,112 @@ export function buildSolidMesh(solid: Figure3DSolid, defaultOpacity = 0.86): Bui
     });
   };
 
-  const pushLabel = (p: Vec3, text: string | undefined, lblColor: FigureColor = 'ink') => {
+  const pushLabel = (p: Vec3, text: string | undefined, lblColor: Figure3DColor = 'ink') => {
     if (!text) return;
     labels.push({ pos: tx(p), text, color: lblColor });
+  };
+
+  const pushMiniSphere = (center: Vec3, r: number, col: Figure3DColor, op = 0.96, lon = 8, lat = 5) => {
+    const pt = (t: number, p: number): Vec3 => [
+      center[0] + r * Math.cos(t) * Math.cos(p),
+      center[1] + r * Math.cos(t) * Math.sin(p),
+      center[2] + r * Math.sin(t),
+    ];
+    for (let la = 0; la < lat; la++) {
+      const t0 = -Math.PI / 2 + (la / lat) * Math.PI;
+      const t1 = -Math.PI / 2 + ((la + 1) / lat) * Math.PI;
+      for (let lo = 0; lo < lon; lo++) {
+        const p0 = (lo / lon) * Math.PI * 2;
+        const p1 = ((lo + 1) / lon) * Math.PI * 2;
+        pushFace([pt(t0, p0), pt(t0, p1), pt(t1, p1), pt(t1, p0)], {
+          color: col,
+          opacity: op,
+          smooth: true,
+          drawBorder: false,
+        });
+      }
+    }
+  };
+
+  const pushEllipsoidBead = (
+    center: Vec3,
+    normalDir: Vec3,
+    rx: number,
+    ry: number,
+    rz: number,
+    col: Figure3DColor,
+    op = 0.96
+  ) => {
+    const u = vNorm(normalDir);
+    const [n, b] = perpFrame(u);
+    const lon = 8;
+    const lat = 4;
+    const pt = (t: number, p: number): Vec3 => {
+      const cu = Math.sin(t) * rx;
+      const cn = Math.cos(t) * Math.cos(p) * ry;
+      const cb = Math.cos(t) * Math.sin(p) * rz;
+      return [
+        center[0] + u[0] * cu + n[0] * cn + b[0] * cb,
+        center[1] + u[1] * cu + n[1] * cn + b[1] * cb,
+        center[2] + u[2] * cu + n[2] * cn + b[2] * cb,
+      ];
+    };
+    for (let la = 0; la < lat; la++) {
+      const t0 = -Math.PI / 2 + (la / lat) * Math.PI;
+      const t1 = -Math.PI / 2 + ((la + 1) / lat) * Math.PI;
+      for (let lo = 0; lo < lon; lo++) {
+        const p0 = (lo / lon) * Math.PI * 2;
+        const p1 = ((lo + 1) / lon) * Math.PI * 2;
+        pushFace([pt(t0, p0), pt(t0, p1), pt(t1, p1), pt(t1, p0)], {
+          color: col,
+          opacity: op,
+          smooth: true,
+          drawBorder: false,
+        });
+      }
+    }
+  };
+
+  const pushTubeSweep = (
+    rawPts: Vec3[],
+    r: number,
+    col: Figure3DColor,
+    op = 0.96,
+    radialSegs = 6,
+    closed = false
+  ) => {
+    if (rawPts.length < 2) return;
+    const pts = closed ? [...rawPts, rawPts[0]] : rawPts;
+    const rings: Vec3[][] = [];
+    for (let i = 0; i < pts.length; i++) {
+      const prev = pts[Math.max(0, i - 1)];
+      const next = pts[Math.min(pts.length - 1, i + 1)];
+      const [n, b] = perpFrame(vSub(next, prev));
+      const ring: Vec3[] = [];
+      for (let k = 0; k < radialSegs; k++) {
+        const a = (k / radialSegs) * Math.PI * 2;
+        const ox = n[0] * Math.cos(a) * r + b[0] * Math.sin(a) * r;
+        const oy = n[1] * Math.cos(a) * r + b[1] * Math.sin(a) * r;
+        const oz = n[2] * Math.cos(a) * r + b[2] * Math.sin(a) * r;
+        ring.push([pts[i][0] + ox, pts[i][1] + oy, pts[i][2] + oz]);
+      }
+      rings.push(ring);
+    }
+    for (let i = 0; i < rings.length - 1; i++) {
+      for (let k = 0; k < radialSegs; k++) {
+        const k2 = (k + 1) % radialSegs;
+        pushFace([rings[i][k], rings[i][k2], rings[i + 1][k2], rings[i + 1][k]], {
+          color: col,
+          opacity: op,
+          smooth: true,
+          drawBorder: false,
+        });
+      }
+    }
+    if (!closed) {
+      pushFace([...rings[0]].reverse(), { color: col, opacity: op, smooth: true, drawBorder: false });
+      pushFace(rings[rings.length - 1], { color: col, opacity: op, smooth: true, drawBorder: false });
+    }
   };
 
   switch (solid.type) {
@@ -1122,6 +1528,587 @@ export function buildSolidMesh(solid: Figure3DSolid, defaultOpacity = 0.86): Bui
       }
       break;
     }
+
+    case 'capsule': {
+      const rOuter = solid.radius ?? 1.45;
+      const bodyLen = solid.length ?? 4.6;
+      const halfL = bodyLen / 2;
+      const zc = rOuter;
+      const cut = solid.cutaway ?? 'none';
+
+      // Build concentric radii from outside in
+      const rawLayers = solid.layers && solid.layers.length > 0
+        ? solid.layers
+        : [{ thickness: 0.16, color, opacity }];
+      const layerShells: Array<{ rOut: number; rIn: number; color: Figure3DColor; opacity: number }> = [];
+      let curR = rOuter;
+      for (const l of rawLayers) {
+        const th = Math.min(curR * 0.45, Math.max(0.05, l.thickness));
+        const rIn = Math.max(0.15, curR - th);
+        layerShells.push({
+          rOut: curR,
+          rIn,
+          color: l.color,
+          opacity: l.opacity ?? (cut === 'none' ? 0.94 : 0.95),
+        });
+        curR = rIn;
+      }
+      const rInner = curR;
+      const innerCol: Figure3DColor = solid.innerColor ?? 'beige';
+
+      // Cutaway angular range around X axis (phi=0 at +Y, phi=pi/2 at +Z, phi=pi at -Y, phi=3pi/2 at -Z)
+      // Default camera looks from (-X,-Y,+Z) => phi ~ 135 deg
+      let phiStart = 0;
+      let phiEnd = Math.PI * 2;
+      if (cut === 'front' || cut === 'quarter') {
+        phiStart = (205 * Math.PI) / 180;
+        phiEnd = (425 * Math.PI) / 180; // leaves 65..205 open facing camera (-Y,+Z)
+      } else if (cut === 'half') {
+        phiStart = (225 * Math.PI) / 180;
+        phiEnd = (405 * Math.PI) / 180;
+      } else if (cut === 'top') {
+        phiStart = Math.PI;
+        phiEnd = Math.PI * 2;
+      }
+
+      const phiSegs = cut === 'none' ? 20 : 16;
+      const capSteps = 5;
+
+      // Cross-section axial profile from left pole to right pole
+      const buildProfile = (rad: number): Array<{ x: number; rr: number }> => {
+        const prof: Array<{ x: number; rr: number }> = [];
+        for (let i = 0; i <= capSteps; i++) {
+          const ang = -Math.PI / 2 + (i / capSteps) * (Math.PI / 2); // -pi/2 -> 0
+          prof.push({ x: -halfL + rad * Math.sin(ang), rr: Math.max(0.01, rad * Math.cos(ang)) });
+        }
+        for (let i = 1; i < 4; i++) {
+          const x = -halfL + (i / 4) * bodyLen;
+          prof.push({ x, rr: rad });
+        }
+        for (let i = 0; i <= capSteps; i++) {
+          const ang = (i / capSteps) * (Math.PI / 2); // 0 -> pi/2
+          prof.push({ x: halfL + rad * Math.sin(ang), rr: Math.max(0.01, rad * Math.cos(ang)) });
+        }
+        return prof;
+      };
+
+      const capPt = (x: number, rr: number, phi: number): Vec3 => [
+        x,
+        rr * Math.cos(phi),
+        zc + rr * Math.sin(phi),
+      ];
+
+      // Draw outer shell surfaces (each layer shell)
+      if (cut === 'none') {
+        const prof = buildProfile(rOuter);
+        for (let i = 0; i < prof.length - 1; i++) {
+          for (let j = 0; j < phiSegs; j++) {
+            const p0 = (j / phiSegs) * Math.PI * 2;
+            const p1 = ((j + 1) / phiSegs) * Math.PI * 2;
+            pushFace(
+              [
+                capPt(prof[i].x, prof[i].rr, p0),
+                capPt(prof[i].x, prof[i].rr, p1),
+                capPt(prof[i + 1].x, prof[i + 1].rr, p1),
+                capPt(prof[i + 1].x, prof[i + 1].rr, p0),
+              ],
+              { color: layerShells[0].color, opacity: layerShells[0].opacity, smooth: true, drawBorder: false }
+            );
+          }
+        }
+      } else {
+        // Render outer surface of outermost layer
+        const outProf = buildProfile(layerShells[0].rOut);
+        for (let i = 0; i < outProf.length - 1; i++) {
+          for (let j = 0; j < phiSegs; j++) {
+            const p0 = phiStart + (j / phiSegs) * (phiEnd - phiStart);
+            const p1 = phiStart + ((j + 1) / phiSegs) * (phiEnd - phiStart);
+            pushFace(
+              [
+                capPt(outProf[i].x, outProf[i].rr, p0),
+                capPt(outProf[i].x, outProf[i].rr, p1),
+                capPt(outProf[i + 1].x, outProf[i + 1].rr, p1),
+                capPt(outProf[i + 1].x, outProf[i + 1].rr, p0),
+              ],
+              { color: layerShells[0].color, opacity: layerShells[0].opacity, smooth: true, drawBorder: false }
+            );
+          }
+        }
+        // Render inner cavity wall (cytoplasm)
+        const inProf = buildProfile(rInner);
+        for (let i = 0; i < inProf.length - 1; i++) {
+          for (let j = 0; j < phiSegs; j++) {
+            const p0 = phiStart + (j / phiSegs) * (phiEnd - phiStart);
+            const p1 = phiStart + ((j + 1) / phiSegs) * (phiEnd - phiStart);
+            pushFace(
+              [
+                capPt(inProf[i].x, inProf[i].rr, p1),
+                capPt(inProf[i].x, inProf[i].rr, p0),
+                capPt(inProf[i + 1].x, inProf[i + 1].rr, p0),
+                capPt(inProf[i + 1].x, inProf[i + 1].rr, p1),
+              ],
+              { color: innerCol, opacity: 0.94, smooth: true, drawBorder: false }
+            );
+          }
+        }
+        // Clean cutaway wall strips for EVERY concentric layer along both cut edges!
+        [phiStart, phiEnd].forEach((edgePhi, eIdx) => {
+          layerShells.forEach((sh) => {
+            const pOut = buildProfile(sh.rOut);
+            const pIn = buildProfile(sh.rIn);
+            for (let i = 0; i < pOut.length - 1; i++) {
+              const q = eIdx === 0
+                ? [
+                    capPt(pOut[i].x, pOut[i].rr, edgePhi),
+                    capPt(pOut[i + 1].x, pOut[i + 1].rr, edgePhi),
+                    capPt(pIn[i + 1].x, pIn[i + 1].rr, edgePhi),
+                    capPt(pIn[i].x, pIn[i].rr, edgePhi),
+                  ]
+                : [
+                    capPt(pIn[i].x, pIn[i].rr, edgePhi),
+                    capPt(pIn[i + 1].x, pIn[i + 1].rr, edgePhi),
+                    capPt(pOut[i + 1].x, pOut[i + 1].rr, edgePhi),
+                    capPt(pOut[i].x, pOut[i].rr, edgePhi),
+                  ];
+              pushFace(q, { color: sh.color, opacity: 0.98, smooth: true, drawBorder: false });
+            }
+            // Subtle crisp seam edge along outermost layer boundary
+            if (sh === layerShells[0] || sh === layerShells[layerShells.length - 1]) {
+              for (let i = 0; i < pOut.length - 1; i++) {
+                pushEdge(
+                  capPt(pOut[i].x, pOut[i].rr, edgePhi),
+                  capPt(pOut[i + 1].x, pOut[i + 1].rr, edgePhi),
+                  { color: stroke, width: 1.0 }
+                );
+              }
+            }
+          });
+        });
+      }
+
+      // Optional surface pili (short hair-like bristles)
+      if (solid.pili) {
+        const pCount = solid.pili.count ?? 36;
+        const pLen = solid.pili.length ?? 0.55;
+        const pCol = solid.pili.color ?? 'brown';
+        const rng = makeRng(131);
+        for (let i = 0; i < pCount; i++) {
+          const tPos = -0.88 + (i / pCount) * 1.76 + (rng() - 0.5) * 0.1;
+          const x = Math.max(-halfL - rOuter * 0.85, Math.min(halfL + rOuter * 0.85, tPos * (halfL + rOuter * 0.65)));
+          const localR =
+            Math.abs(x) <= halfL
+              ? rOuter
+              : Math.sqrt(Math.max(0.04, rOuter * rOuter - Math.pow(Math.abs(x) - halfL, 2)));
+          let phi = (i * 2.39996 + rng() * 0.3) % (Math.PI * 2);
+          // Keep pili off the open cutaway window so they don't block view
+          if (cut !== 'none') {
+            const normP = ((phi % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+            const openMin = cut === 'top' ? 0 : cut === 'half' ? (45 * Math.PI) / 180 : (65 * Math.PI) / 180;
+            const openMax = cut === 'top' ? Math.PI : cut === 'half' ? (225 * Math.PI) / 180 : (205 * Math.PI) / 180;
+            if (normP > openMin && normP < openMax) continue;
+          }
+          const nx = Math.abs(x) <= halfL ? 0 : (x > 0 ? 1 : -1) * ((Math.abs(x) - halfL) / rOuter);
+          const radialScale = Math.sqrt(Math.max(0.1, 1 - nx * nx));
+          const ny = radialScale * Math.cos(phi);
+          const nz = radialScale * Math.sin(phi);
+          const base: Vec3 = [x, localR * Math.cos(phi), zc + localR * Math.sin(phi)];
+          const jitter = 0.85 + rng() * 0.35;
+          const tip: Vec3 = [
+            base[0] + nx * pLen * jitter,
+            base[1] + ny * pLen * jitter,
+            base[2] + nz * pLen * jitter,
+          ];
+          pushEdge(base, tip, { color: pCol, width: 1.5, alwaysFront: false });
+        }
+      }
+
+      // Optional wavy flagella
+      if (solid.flagella) {
+        const fCount = solid.flagella.count ?? 3;
+        const fLen = solid.flagella.length ?? 3.4;
+        const fAmp = solid.flagella.amplitude ?? 0.45;
+        const fTurns = solid.flagella.turns ?? 2.2;
+        const fCol = solid.flagella.color ?? 'olive';
+        const fEnd = solid.flagella.end ?? 'right';
+        const sidesToDraw: number[] = fEnd === 'both' ? [1, -1] : fEnd === 'left' ? [-1] : [1];
+        sidesToDraw.forEach((dirSign) => {
+          for (let f = 0; f < fCount; f++) {
+            const spreadAng = fCount === 1 ? 0 : ((f / (fCount - 1)) - 0.5) * 1.15;
+            const yOff = Math.sin(spreadAng) * rOuter * 0.42;
+            const zOff = (f - (fCount - 1) / 2) * rOuter * 0.28;
+            const pts: Vec3[] = [];
+            const steps = 18;
+            for (let s = 0; s <= steps; s++) {
+              const u = s / steps;
+              const phase = u * fTurns * Math.PI * 2 + f * 1.7;
+              pts.push([
+                dirSign * (halfL + rOuter * 0.9 + u * fLen),
+                yOff + Math.sin(phase) * fAmp * (0.4 + 0.7 * u) + dirSign * u * spreadAng * 0.9,
+                zc + zOff + Math.cos(phase * 0.85) * fAmp * 0.65 * (0.4 + 0.7 * u),
+              ]);
+            }
+            pushTubeSweep(pts, 0.065, fCol, 0.96, 5, false);
+          }
+        });
+      }
+
+      if (solid.label) pushLabel([0, 0, zc + rOuter + 0.6], solid.label, color);
+      break;
+    }
+
+    case 'cutaway_sphere': {
+      const rOuter = solid.radius ?? 2.4;
+      const zc = rOuter;
+      const cut = solid.cutaway ?? 'front';
+
+      const rawLayers = solid.layers && solid.layers.length > 0
+        ? solid.layers
+        : [{ thickness: 0.22, color, opacity }];
+      const layerShells: Array<{ rOut: number; rIn: number; color: Figure3DColor; opacity: number }> = [];
+      let curR = rOuter;
+      for (const l of rawLayers) {
+        const th = Math.min(curR * 0.5, Math.max(0.06, l.thickness));
+        const rIn = Math.max(0.15, curR - th);
+        layerShells.push({
+          rOut: curR,
+          rIn,
+          color: l.color,
+          opacity: l.opacity ?? 0.95,
+        });
+        curR = rIn;
+      }
+      const rInner = curR;
+      const innerCol: Figure3DColor = solid.innerColor ?? 'teal';
+
+      let phiStart = 0;
+      let phiEnd = Math.PI * 2;
+      let thetaMin = -Math.PI / 2;
+      let thetaMax = Math.PI / 2;
+      if (cut === 'front') {
+        // Open front vertical wedge facing camera (-X,-Y) centered around phi = -126 deg
+        phiStart = (-70 * Math.PI) / 180;
+        phiEnd = (178 * Math.PI) / 180; // removes ~112 deg wedge toward viewer
+      } else if (cut === 'half') {
+        phiStart = 0;
+        phiEnd = Math.PI;
+      } else if (cut === 'top') {
+        thetaMax = 0;
+      } else if (cut === 'quarter') {
+        phiStart = (-60 * Math.PI) / 180;
+        phiEnd = (210 * Math.PI) / 180;
+      }
+
+      const lonSegs = cut === 'none' ? 22 : 16;
+      const latSegs = 12;
+      const sPt = (rr: number, t: number, p: number): Vec3 => [
+        rr * Math.cos(t) * Math.cos(p),
+        rr * Math.cos(t) * Math.sin(p),
+        zc + rr * Math.sin(t),
+      ];
+
+      // Outer shell surface
+      for (let la = 0; la < latSegs; la++) {
+        const t0 = thetaMin + (la / latSegs) * (thetaMax - thetaMin);
+        const t1 = thetaMin + ((la + 1) / latSegs) * (thetaMax - thetaMin);
+        for (let lo = 0; lo < lonSegs; lo++) {
+          const p0 = phiStart + (lo / lonSegs) * (phiEnd - phiStart);
+          const p1 = phiStart + ((lo + 1) / lonSegs) * (phiEnd - phiStart);
+          pushFace([sPt(rOuter, t0, p0), sPt(rOuter, t0, p1), sPt(rOuter, t1, p1), sPt(rOuter, t1, p0)], {
+            color: layerShells[0].color,
+            opacity: layerShells[0].opacity,
+            smooth: true,
+            drawBorder: false,
+          });
+        }
+      }
+
+      // Inner shell cavity + cut cross-section walls for every layer
+      if (cut !== 'none' && cut !== 'top') {
+        for (let la = 0; la < latSegs; la++) {
+          const t0 = thetaMin + (la / latSegs) * (thetaMax - thetaMin);
+          const t1 = thetaMin + ((la + 1) / latSegs) * (thetaMax - thetaMin);
+          for (let lo = 0; lo < lonSegs; lo++) {
+            const p0 = phiStart + (lo / lonSegs) * (phiEnd - phiStart);
+            const p1 = phiStart + ((lo + 1) / lonSegs) * (phiEnd - phiStart);
+            pushFace([sPt(rInner, t0, p1), sPt(rInner, t0, p0), sPt(rInner, t1, p0), sPt(rInner, t1, p1)], {
+              color: innerCol,
+              opacity: 0.94,
+              smooth: true,
+              drawBorder: false,
+            });
+          }
+        }
+        // Cut plane layer bands
+        [phiStart, phiEnd].forEach((edgePhi, eIdx) => {
+          layerShells.forEach((sh) => {
+            for (let la = 0; la < latSegs; la++) {
+              const t0 = thetaMin + (la / latSegs) * (thetaMax - thetaMin);
+              const t1 = thetaMin + ((la + 1) / latSegs) * (thetaMax - thetaMin);
+              const q = eIdx === 0
+                ? [sPt(sh.rOut, t0, edgePhi), sPt(sh.rOut, t1, edgePhi), sPt(sh.rIn, t1, edgePhi), sPt(sh.rIn, t0, edgePhi)]
+                : [sPt(sh.rIn, t0, edgePhi), sPt(sh.rIn, t1, edgePhi), sPt(sh.rOut, t1, edgePhi), sPt(sh.rOut, t0, edgePhi)];
+              pushFace(q, { color: sh.color, opacity: 0.98, smooth: true, drawBorder: false });
+            }
+            if (sh === layerShells[0] || sh === layerShells[layerShells.length - 1]) {
+              for (let la = 0; la < latSegs; la++) {
+                const t0 = thetaMin + (la / latSegs) * (thetaMax - thetaMin);
+                const t1 = thetaMin + ((la + 1) / latSegs) * (thetaMax - thetaMin);
+                pushEdge(sPt(sh.rOut, t0, edgePhi), sPt(sh.rOut, t1, edgePhi), { color: stroke, width: 1.0 });
+              }
+            }
+          });
+        });
+      } else if (cut === 'top') {
+        // Horizontal concentric cutaway disk at z = zc
+        layerShells.forEach((sh) => {
+          for (let lo = 0; lo < lonSegs; lo++) {
+            const p0 = (lo / lonSegs) * Math.PI * 2;
+            const p1 = ((lo + 1) / lonSegs) * Math.PI * 2;
+            pushFace([sPt(sh.rOut, 0, p0), sPt(sh.rOut, 0, p1), sPt(sh.rIn, 0, p1), sPt(sh.rIn, 0, p0)], {
+              color: sh.color,
+              opacity: 0.98,
+              smooth: true,
+              drawBorder: false,
+            });
+          }
+        });
+        const coreDisk: Vec3[] = [];
+        for (let lo = 0; lo < lonSegs; lo++) coreDisk.push(sPt(rInner, 0, (lo / lonSegs) * Math.PI * 2));
+        pushFace(coreDisk, { color: innerCol, opacity: 0.96, smooth: true, drawBorder: false });
+      }
+
+      // Optional viral protein spikes radially distributed on the uncut surface!
+      if (solid.spikes) {
+        const spCount = solid.spikes.count ?? 28;
+        const spLen = solid.spikes.length ?? 0.65;
+        const spCol = solid.spikes.color ?? 'brown';
+        const spHeadCol = solid.spikes.headColor ?? 'yellow';
+        const spHeadR = solid.spikes.headRadius ?? 0.16;
+        const dirs = fibonacciSphereDirs(spCount);
+        dirs.forEach((d) => {
+          const phi = Math.atan2(d[1], d[0]); // -pi..pi
+          const theta = Math.asin(Math.max(-1, Math.min(1, d[2])));
+          if (cut === 'front') {
+            const deg = (phi * 180) / Math.PI;
+            if (deg < -62 && deg > -188) return; // skip open wedge
+          } else if (cut === 'quarter') {
+            const deg = (phi * 180) / Math.PI;
+            if (deg < -55 && deg > -155) return;
+          } else if (cut === 'half') {
+            if (d[1] < -0.05) return;
+          } else if (cut === 'top') {
+            if (theta > 0.05) return;
+          }
+          const base: Vec3 = [d[0] * rOuter, d[1] * rOuter, zc + d[2] * rOuter];
+          const tip: Vec3 = [
+            d[0] * (rOuter + spLen),
+            d[1] * (rOuter + spLen),
+            zc + d[2] * (rOuter + spLen),
+          ];
+          pushEdge(base, tip, { color: spCol, width: 2.8 });
+          pushMiniSphere(tip, spHeadR, spHeadCol, 0.98, 7, 4);
+        });
+      }
+
+      if (solid.label) pushLabel([0, 0, zc + rOuter + 0.7], solid.label, color);
+      break;
+    }
+
+    case 'helix': {
+      const r = solid.radius ?? 0.9;
+      const h = solid.height ?? 4.5;
+      const tr = solid.tubeRadius ?? 0.12;
+      const turns = solid.turns ?? 3.2;
+      const isDouble = Boolean(solid.doubleHelix);
+      const secCol = solid.secondaryColor ?? 'teal';
+      const rungCol = solid.rungColor ?? 'gold';
+      const steps = Math.max(24, Math.min(84, Math.round(turns * 18)));
+      const pts1: Vec3[] = [];
+      const pts2: Vec3[] = [];
+      for (let i = 0; i <= steps; i++) {
+        const u = i / steps;
+        const ang = u * turns * Math.PI * 2;
+        const z = u * h;
+        pts1.push([r * Math.cos(ang), r * Math.sin(ang), z]);
+        if (isDouble) {
+          pts2.push([r * Math.cos(ang + Math.PI), r * Math.sin(ang + Math.PI), z]);
+        }
+      }
+      pushTubeSweep(pts1, tr, color, opacity, 6, false);
+      if (isDouble) {
+        pushTubeSweep(pts2, tr, secCol, opacity, 6, false);
+        const rungCount = Math.max(6, Math.round(turns * 5));
+        for (let i = 1; i < rungCount; i++) {
+          const idx = Math.floor((i / rungCount) * steps);
+          pushEdge(pts1[idx], pts2[idx], { color: rungCol, width: 2.2 });
+        }
+      }
+      if (solid.label) pushLabel([0, 0, h + 0.5], solid.label, color);
+      break;
+    }
+
+    case 'capsid_helix': {
+      const r = solid.radius ?? 1.45;
+      const h = solid.height ?? 4.6;
+      const rows = Math.max(4, Math.min(18, solid.rows ?? 9));
+      const perTurn = Math.max(8, Math.min(20, solid.subunitsPerTurn ?? 12));
+      const beadRx = (r * 0.42);
+      const beadRy = (2 * Math.PI * r) / (perTurn * 2.05);
+      const beadRz = (h / rows) * 0.52;
+
+      // Inner dark core so gaps read as hollow tube
+      const coreSegs = 14;
+      const bot: Vec3[] = [];
+      const top: Vec3[] = [];
+      for (let i = 0; i < coreSegs; i++) {
+        const a = (i / coreSegs) * Math.PI * 2;
+        bot.push([r * 0.58 * Math.cos(a), r * 0.58 * Math.sin(a), 0]);
+        top.push([r * 0.58 * Math.cos(a), r * 0.58 * Math.sin(a), h * 0.96]);
+      }
+      for (let i = 0; i < coreSegs; i++) {
+        const j = (i + 1) % coreSegs;
+        pushFace([bot[i], bot[j], top[j], top[i]], {
+          color: 'olive',
+          opacity: 0.94,
+          smooth: true,
+          drawBorder: false,
+        });
+      }
+
+      // Helically stacked rounded capsomere protein subunits!
+      const total = rows * perTurn;
+      for (let i = 0; i < total; i++) {
+        const u = i / total;
+        const ang = (i / perTurn) * Math.PI * 2;
+        const z = u * h + beadRz * 0.45;
+        const radial: Vec3 = [Math.cos(ang), Math.sin(ang), 0];
+        const pos: Vec3 = [r * radial[0], r * radial[1], z];
+        pushEllipsoidBead(pos, radial, beadRx, beadRy, beadRz, color, 0.96);
+      }
+
+      // Optional protruding blue RNA helix out the top!
+      if (solid.showAxis !== false) {
+        const rnaCol = solid.secondaryColor ?? 'cyan';
+        const rnaPts: Vec3[] = [];
+        const steps = 42;
+        for (let i = 0; i <= steps; i++) {
+          const u = i / steps;
+          const ang = u * 3.8 * Math.PI * 2;
+          rnaPts.push([
+            r * 0.42 * Math.cos(ang),
+            r * 0.42 * Math.sin(ang),
+            h * 0.78 + u * (h * 0.48),
+          ]);
+        }
+        pushTubeSweep(rnaPts, 0.085, rnaCol, 0.98, 5, false);
+      }
+
+      if (solid.label) pushLabel([0, 0, h * 1.32], solid.label, color);
+      break;
+    }
+
+    case 'tube3d': {
+      const rawPath = solid.path ?? [];
+      if (rawPath.length >= 2) {
+        const smooth = sampleSmoothPath(rawPath, rawPath.length > 25 ? 2 : 4);
+        pushTubeSweep(smooth, solid.tubeRadius ?? 0.12, color, opacity, 6, Boolean(solid.closed));
+      }
+      if (solid.label && rawPath.length > 0) {
+        const mid = rawPath[Math.floor(rawPath.length / 2)];
+        pushLabel(vAdd(mid, [0, 0, 0.4]), solid.label, color);
+      }
+      break;
+    }
+
+    case 'cluster': {
+      const itemR = solid.itemRadius ?? 0.12;
+      const centers: Vec3[] = [];
+      if (solid.centers && solid.centers.length > 0) {
+        centers.push(...solid.centers);
+      } else {
+        const cnt = solid.count ?? 20;
+        const spread = solid.spread ?? [2.2, 1.0, 0.8];
+        const rng = makeRng(solid.seed ?? 7);
+        for (let i = 0; i < cnt; i++) {
+          // Random point inside ellipsoid
+          const u = rng();
+          const v = rng();
+          const w = Math.cbrt(rng());
+          const theta = u * Math.PI * 2;
+          const phi = Math.acos(2 * v - 1);
+          centers.push([
+            w * Math.sin(phi) * Math.cos(theta) * spread[0],
+            w * Math.sin(phi) * Math.sin(theta) * spread[1],
+            w * Math.cos(phi) * spread[2],
+          ]);
+        }
+      }
+      centers.forEach((c) => pushMiniSphere(c, itemR, color, opacity, 6, 4));
+      if (solid.label) pushLabel([0, 0, (solid.spread?.[2] ?? 0.8) + 0.5], solid.label, color);
+      break;
+    }
+
+    case 'ribbon3d': {
+      const rawPath = solid.path ?? [];
+      if (rawPath.length < 2) break;
+      const widths = rawPath.map((_, i) => solid.widths?.[i] ?? 0.9);
+      const thick = solid.thickness ?? 0.42;
+      const cut = solid.cutaway ?? 'none';
+      const innerCol = solid.innerColor ?? 'beige';
+      const sub = rawPath.length > 16 ? 2 : 3;
+      const pts = sampleSmoothPath(rawPath, sub);
+
+      const sampleWidth = (idx: number): number => {
+        const f = (idx / Math.max(1, pts.length - 1)) * (widths.length - 1);
+        const i0 = Math.floor(f);
+        const i1 = Math.min(widths.length - 1, i0 + 1);
+        const t = f - i0;
+        return widths[i0] * (1 - t) + widths[i1] * t;
+      };
+
+      const topL: Vec3[] = [];
+      const topR: Vec3[] = [];
+      const botL: Vec3[] = [];
+      const botR: Vec3[] = [];
+      const topCenter: Vec3[] = [];
+      for (let i = 0; i < pts.length; i++) {
+        const prev = pts[Math.max(0, i - 1)];
+        const next = pts[Math.min(pts.length - 1, i + 1)];
+        const tangent = vNorm(vSub(next, prev));
+        const sideDir = vNorm(vCross([0, 0, 1], tangent));
+        const hw = sampleWidth(i) * 0.5;
+        const p = pts[i];
+        topL.push(vAdd(p, vAdd(vScale(sideDir, hw), [0, 0, thick * 0.5])));
+        topR.push(vAdd(p, vAdd(vScale(sideDir, -hw), [0, 0, thick * 0.5])));
+        botL.push(vAdd(p, vAdd(vScale(sideDir, hw * 0.92), [0, 0, -thick * 0.5])));
+        botR.push(vAdd(p, vAdd(vScale(sideDir, -hw * 0.92), [0, 0, -thick * 0.5])));
+        topCenter.push(vAdd(p, [0, 0, thick * 0.62]));
+      }
+
+      for (let i = 0; i < pts.length - 1; i++) {
+        // Bottom
+        pushFace([botL[i], botR[i], botR[i + 1], botL[i + 1]], { color, opacity: 0.96, smooth: true, drawBorder: false });
+        // Sides
+        pushFace([botL[i], botL[i + 1], topL[i + 1], topL[i]], { color, opacity: 0.96, smooth: true, drawBorder: false });
+        pushFace([botR[i + 1], botR[i], topR[i], topR[i + 1]], { color, opacity: 0.96, smooth: true, drawBorder: false });
+        if (cut !== 'none') {
+          // Flat cutaway exposed interior floor!
+          pushFace([topL[i], topL[i + 1], topR[i + 1], topR[i]], { color: innerCol, opacity: 0.96, smooth: true, drawBorder: false });
+        } else {
+          // Rounded organic dorsal surface
+          pushFace([topL[i], topL[i + 1], topCenter[i + 1], topCenter[i]], { color, opacity, smooth: true, drawBorder: false });
+          pushFace([topCenter[i], topCenter[i + 1], topR[i + 1], topR[i]], { color, opacity, smooth: true, drawBorder: false });
+        }
+        // Subtle organic outline along flanks
+        pushEdge(topL[i], topL[i + 1], { color: stroke, width: 1.3 });
+        pushEdge(topR[i], topR[i + 1], { color: stroke, width: 1.3 });
+      }
+      if (solid.label) {
+        const mid = pts[Math.floor(pts.length / 2)];
+        pushLabel(vAdd(mid, [0, 0, thick + 0.5]), solid.label, color);
+      }
+      break;
+    }
   }
 
   return { faces, edges, labels, points };
@@ -1132,6 +2119,11 @@ export function buildSolidMesh(solid: Figure3DSolid, defaultOpacity = 0.86): Bui
 /* ================================================================== */
 
 export type Figure3DPresetId =
+  | 'bacteria_cell'
+  | 'influenza_virus'
+  | 'tmv_virus'
+  | 'planaria_worm'
+  | 'dna_helix'
   | 'cube_diagonal'
   | 'box_dims'
   | 'cylinder_full'
@@ -1155,30 +2147,355 @@ export interface Figure3DPresetMeta {
   label: string;
   desc: string;
   badge: string;
+  category?: 'bio' | 'math';
 }
 
 export const FIGURE3D_PRESETS: Figure3DPresetMeta[] = [
-  { id: 'cube_diagonal', label: 'مكعب مع القطر الفضائي', desc: 'حساب الحجم والمساحة وقطر المكعب', badge: 'مكعب' },
-  { id: 'box_dims', label: 'متوازي مستطيلات بأبعاده', desc: 'الطول والعرض والارتفاع مع أقطار', badge: 'متوازي' },
-  { id: 'cylinder_full', label: 'أسطوانة دائرية قائمة', desc: 'مع نصف القطر والارتفاع', badge: 'أسطوانة' },
-  { id: 'cone_full', label: 'مخروط قائم مع الراسم', desc: 'نصف القطر + الارتفاع + الراسم ل', badge: 'مخروط' },
-  { id: 'frustum_cup', label: 'مخروط ناقص (جذع)', desc: 'نصفا القطر والارتفاع', badge: 'جذع' },
-  { id: 'sphere_radius', label: 'كرة مع خط الاستواء', desc: 'ونصف القطر من المركز', badge: 'كرة' },
-  { id: 'hemisphere_dome', label: 'نصف كرة (قبة)', desc: 'لحساب المساحة والحجم', badge: 'نصف كرة' },
-  { id: 'square_pyramid', label: 'هرم رباعي منتظم', desc: 'مع الارتفاع والارتفاع الجانبي', badge: 'هرم' },
-  { id: 'triangular_prism', label: 'منشور ثلاثي قائم', desc: 'قاعدة مثلثة مع الأبعاد', badge: 'منشور' },
-  { id: 'hexagonal_prism', label: 'منشور سداسي منتظم', desc: 'قاعدة سداسية منتظمة', badge: 'سداسي' },
-  { id: 'tetrahedron_reg', label: 'رباعي وجوه منتظم', desc: 'أربعة أوجه مثلثة متطابقة', badge: 'منتظم' },
-  { id: 'octahedron_reg', label: 'ثماني وجوه منتظم', desc: 'ثمانية أوجه مثلثة', badge: 'منتظم' },
-  { id: 'sphere_in_cylinder', label: 'كرة داخل أسطوانة', desc: 'مجسمان متداخلان للمقارنة', badge: 'مركّب' },
-  { id: 'cylinder_plus_cone', label: 'أسطوانة يعلوها مخروط', desc: 'مجسم مركّب لحساب الحجم الكلي', badge: 'مركّب' },
-  { id: 'cube_section', label: 'مقطع عرضي داخل مكعب', desc: 'مثلث قائم عبر أقطار المكعب', badge: 'مقطع' },
-  { id: 'torus_ring', label: 'طوق (حلقة 3D)', desc: 'نصف القطر الرئيسي والأنبوبي', badge: 'طوق' },
-  { id: 'axes_vector_3d', label: 'متجه في الفراغ (س، ص، ع)', desc: 'إحداثيات ثلاثية الأبعاد مع محاور', badge: 'محاور' },
+  // Biology & Organic 3D presets first!
+  { id: 'bacteria_cell', label: 'خلية بكتيرية (مقطوعة)', desc: 'محفظة + جدار + غشاء + كروموسوم + بلازميد + رايبوسومات + هديبات + أسواط', badge: 'أحياء', category: 'bio' },
+  { id: 'influenza_virus', label: 'فيروس الأنفلونزا', desc: 'غلاف مقطوع + محفظة + مادة وراثية حلزونية + أشواك', badge: 'أحياء', category: 'bio' },
+  { id: 'tmv_virus', label: 'فيروس تبرقش التبغ', desc: 'محفظة حلزونية من كابسوميرات + شريط RNA حلزوني', badge: 'أحياء', category: 'bio' },
+  { id: 'planaria_worm', label: 'دودة البلاناريا المفلطحة', desc: 'جسم عضوي مقطوع + تجويف هضمي + بلعوم + أعصاب + بقع عينية', badge: 'أحياء', category: 'bio' },
+  { id: 'dna_helix', label: 'حلزون DNA مزدوج', desc: 'شريطان حلزونيان مع درجات القواعد النيتروجينية', badge: 'أحياء', category: 'bio' },
+  // Math & Geometry 3D presets
+  { id: 'cube_diagonal', label: 'مكعب مع القطر الفضائي', desc: 'حساب الحجم والمساحة وقطر المكعب', badge: 'مكعب', category: 'math' },
+  { id: 'box_dims', label: 'متوازي مستطيلات بأبعاده', desc: 'الطول والعرض والارتفاع مع أقطار', badge: 'متوازي', category: 'math' },
+  { id: 'cylinder_full', label: 'أسطوانة دائرية قائمة', desc: 'مع نصف القطر والارتفاع', badge: 'أسطوانة', category: 'math' },
+  { id: 'cone_full', label: 'مخروط قائم مع الراسم', desc: 'نصف القطر + الارتفاع + الراسم ل', badge: 'مخروط', category: 'math' },
+  { id: 'frustum_cup', label: 'مخروط ناقص (جذع)', desc: 'نصفا القطر والارتفاع', badge: 'جذع', category: 'math' },
+  { id: 'sphere_radius', label: 'كرة مع خط الاستواء', desc: 'ونصف القطر من المركز', badge: 'كرة', category: 'math' },
+  { id: 'hemisphere_dome', label: 'نصف كرة (قبة)', desc: 'لحساب المساحة والحجم', badge: 'نصف كرة', category: 'math' },
+  { id: 'square_pyramid', label: 'هرم رباعي منتظم', desc: 'مع الارتفاع والارتفاع الجانبي', badge: 'هرم', category: 'math' },
+  { id: 'triangular_prism', label: 'منشور ثلاثي قائم', desc: 'قاعدة مثلثة مع الأبعاد', badge: 'منشور', category: 'math' },
+  { id: 'hexagonal_prism', label: 'منشور سداسي منتظم', desc: 'قاعدة سداسية منتظمة', badge: 'سداسي', category: 'math' },
+  { id: 'tetrahedron_reg', label: 'رباعي وجوه منتظم', desc: 'أربعة أوجه مثلثة متطابقة', badge: 'منتظم', category: 'math' },
+  { id: 'octahedron_reg', label: 'ثماني وجوه منتظم', desc: 'ثمانية أوجه مثلثة', badge: 'منتظم', category: 'math' },
+  { id: 'sphere_in_cylinder', label: 'كرة داخل أسطوانة', desc: 'مجسمان متداخلان للمقارنة', badge: 'مركّب', category: 'math' },
+  { id: 'cylinder_plus_cone', label: 'أسطوانة يعلوها مخروط', desc: 'مجسم مركّب لحساب الحجم الكلي', badge: 'مركّب', category: 'math' },
+  { id: 'cube_section', label: 'مقطع عرضي داخل مكعب', desc: 'مثلث قائم عبر أقطار المكعب', badge: 'مقطع', category: 'math' },
+  { id: 'torus_ring', label: 'طوق (حلقة 3D)', desc: 'نصف القطر الرئيسي والأنبوبي', badge: 'طوق', category: 'math' },
+  { id: 'axes_vector_3d', label: 'متجه في الفراغ (س، ص، ع)', desc: 'إحداثيات ثلاثية الأبعاد مع محاور', badge: 'محاور', category: 'math' },
 ];
 
 export function createFigure3DFromPreset(id: Figure3DPresetId): QuizFigure {
   switch (id) {
+    case 'bacteria_cell':
+      return {
+        title: 'تركيب الخلية البكتيرية (بدائية النوى)',
+        caption: 'اسحب لتدوير الخلية 360° أو اضغط «تسميات» لإخفائها واختبر نفسك!',
+        mode: '3d',
+        points: [],
+        elements: [],
+        view3d: {
+          yawDeg: -30,
+          pitchDeg: 22,
+          showFloorGrid: false,
+          showShadow: true,
+          showCallouts: true,
+          zoom: 0.96,
+        },
+        solids3d: [
+          {
+            type: 'capsule',
+            origin: [0, 0, 0],
+            radius: 1.55,
+            length: 4.5,
+            cutaway: 'front',
+            stroke: 'brown',
+            innerColor: 'beige',
+            layers: [
+              { thickness: 0.22, color: 'yellow', opacity: 0.95, label: 'محفظة' },
+              { thickness: 0.16, color: 'brown', opacity: 0.98, label: 'جدار خلوي' },
+              { thickness: 0.11, color: 'olive', opacity: 0.98, label: 'غشاء بلازمي' },
+            ],
+            pili: { count: 44, length: 0.6, color: 'brown' },
+            flagella: { count: 3, length: 3.1, amplitude: 0.42, turns: 2.1, color: 'olive', end: 'right' },
+          },
+          // Tangled circular chromosome DNA inside cytoplasm
+          {
+            type: 'tube3d',
+            origin: [-0.55, 0, 1.55],
+            tubeRadius: 0.11,
+            color: 'blue',
+            opacity: 0.98,
+            path: [
+              [-1.4, -0.25, 0.25], [-0.9, -0.55, 0.55], [-0.35, -0.2, 0.1], [0.1, -0.6, 0.45],
+              [0.65, -0.25, 0.15], [0.35, 0.25, -0.25], [-0.2, 0.1, 0.45], [-0.75, 0.35, 0.05],
+              [-1.25, -0.15, -0.2], [-0.5, -0.5, -0.35], [0.25, -0.15, 0.35], [0.85, 0.1, -0.1],
+              [0.2, 0.35, 0.25], [-0.6, -0.1, 0.6],
+            ],
+          },
+          // Circular Plasmid rings
+          {
+            type: 'torus',
+            origin: [1.55, -0.35, 1.15],
+            rotation: [65, 22, 0],
+            radius: 0.38,
+            tubeRadius: 0.07,
+            color: 'orange',
+            stroke: 'brown',
+            opacity: 0.98,
+          },
+          {
+            type: 'torus',
+            origin: [0.85, -0.5, 0.95],
+            rotation: [45, -35, 10],
+            radius: 0.26,
+            tubeRadius: 0.055,
+            color: 'coral',
+            stroke: 'red',
+            opacity: 0.98,
+          },
+          // Scattered Ribosomes
+          {
+            type: 'cluster',
+            origin: [0, -0.2, 1.55],
+            count: 26,
+            itemRadius: 0.09,
+            spread: [2.3, 0.65, 0.65],
+            color: 'purple',
+            opacity: 0.96,
+            seed: 19,
+          },
+        ],
+        elements3d: [
+          { type: 'callout3d', target: [-3.4, -0.6, 2.55], at: [-4.5, -0.6, 3.6], text: 'هديبات', color: 'brown' },
+          { type: 'callout3d', target: [-0.85, -0.45, 2.0], at: [-1.7, -0.6, 4.15], text: 'رايبوسومات', color: 'purple' },
+          { type: 'callout3d', target: [0.15, -0.45, 1.9], at: [0.3, -0.6, 4.2], text: 'كروموسوم', color: 'blue' },
+          { type: 'callout3d', target: [1.45, -0.75, 2.65], at: [2.6, -0.7, 3.95], text: 'محفظة', color: 'orange' },
+          { type: 'callout3d', target: [1.9, -0.95, 2.18], at: [3.65, -0.7, 3.15], text: 'جدار خلوي', color: 'brown' },
+          { type: 'callout3d', target: [1.75, -0.82, 1.75], at: [4.0, -0.7, 2.2], text: 'غشاء بلازمي', color: 'olive' },
+          { type: 'callout3d', target: [-1.5, -0.55, 1.15], at: [-3.8, -0.7, 0.2], text: 'سيتوبلازم', color: 'teal' },
+          { type: 'callout3d', target: [1.55, -0.45, 1.1], at: [1.4, -0.7, -0.45], text: 'بلازميد', color: 'orange' },
+          { type: 'callout3d', target: [4.75, 0.0, 1.55], at: [4.85, -0.5, -0.2], text: 'أسواط', color: 'olive' },
+        ],
+      };
+
+    case 'influenza_virus':
+      return {
+        title: 'فيروس الأنفلونزا (مقطع عرضي)',
+        caption: 'غلاف دهني خارجي عليه أشواك بروتينية ومحفظة ومادة وراثية داخلية.',
+        mode: '3d',
+        points: [],
+        elements: [],
+        view3d: {
+          yawDeg: -34,
+          pitchDeg: 18,
+          showFloorGrid: false,
+          showShadow: true,
+          showCallouts: true,
+          zoom: 0.96,
+        },
+        solids3d: [
+          {
+            type: 'cutaway_sphere',
+            origin: [0, 0, 0],
+            radius: 2.35,
+            cutaway: 'front',
+            stroke: 'brown',
+            innerColor: 'teal',
+            layers: [
+              { thickness: 0.24, color: 'coral', opacity: 0.96, label: 'غلاف' },
+              { thickness: 0.26, color: 'green', opacity: 0.98, label: 'محفظة' },
+            ],
+            spikes: { count: 32, length: 0.72, color: 'olive', headColor: 'yellow', headRadius: 0.16 },
+          },
+          {
+            type: 'helix',
+            origin: [0, -0.35, 0.85],
+            rotation: [8, 0, 20],
+            radius: 0.55,
+            height: 2.8,
+            tubeRadius: 0.13,
+            turns: 4.5,
+            doubleHelix: true,
+            color: 'blue',
+            secondaryColor: 'cyan',
+            rungColor: 'navy',
+            opacity: 0.98,
+          },
+        ],
+        elements3d: [
+          { type: 'callout3d', target: [-1.85, -1.65, 3.85], at: [-3.4, -1.2, 4.65], text: 'شوكة', color: 'olive' },
+          { type: 'callout3d', target: [-0.2, -0.45, 3.3], at: [2.25, -0.8, 4.75], text: 'المادة الوراثية', color: 'blue' },
+          { type: 'callout3d', target: [0.65, -1.9, 2.05], at: [3.35, -1.2, 2.45], text: 'محفظة الفيروس', color: 'green' },
+          { type: 'callout3d', target: [1.55, -1.65, 0.95], at: [3.05, -1.2, 0.25], text: 'غلاف', color: 'coral' },
+        ],
+      };
+
+    case 'tmv_virus':
+      return {
+        title: 'فيروس تبرقش أوراق نبات التبغ',
+        caption: 'محفظة حلزونية الشكل من وحدات بروتينية متراصة تحيط بالمادة الوراثية RNA.',
+        mode: '3d',
+        points: [],
+        elements: [],
+        view3d: {
+          yawDeg: -34,
+          pitchDeg: 18,
+          showFloorGrid: false,
+          showShadow: true,
+          showCallouts: true,
+          zoom: 0.98,
+        },
+        solids3d: [
+          {
+            type: 'capsid_helix',
+            origin: [0, 0, 0],
+            radius: 1.5,
+            height: 4.5,
+            rows: 10,
+            subunitsPerTurn: 12,
+            color: 'green',
+            secondaryColor: 'blue',
+            showAxis: true,
+          },
+        ],
+        elements3d: [
+          { type: 'callout3d', target: [0.45, -0.25, 5.2], at: [2.75, -0.6, 5.55], text: 'المادة الوراثية', color: 'blue' },
+          { type: 'callout3d', target: [1.65, -0.6, 2.2], at: [3.2, -0.6, 2.25], text: 'محفظة الفيروس', color: 'green' },
+        ],
+      };
+
+    case 'planaria_worm':
+      return {
+        title: 'تركيب الدودة المفلطحة (البلاناريا)',
+        caption: 'دودة حرة المعيشة تظهر فيها البقع العينية والتجويف الهضمي المتفرع والبلعوم والجهاز العصبي.',
+        mode: '3d',
+        points: [],
+        elements: [],
+        view3d: {
+          yawDeg: -14,
+          pitchDeg: 42,
+          showFloorGrid: false,
+          showShadow: true,
+          showCallouts: true,
+          zoom: 0.94,
+        },
+        solids3d: [
+          // Curved organic flatworm body with open top cutaway
+          {
+            type: 'ribbon3d',
+            origin: [0, 0, 0.3],
+            cutaway: 'front',
+            color: 'orange',
+            innerColor: 'beige',
+            stroke: 'brown',
+            thickness: 0.48,
+            path: [
+              [-3.6, 0.35, 0.1],
+              [-2.8, 0.25, 0.08],
+              [-1.8, 0.05, 0.05],
+              [-0.7, -0.15, 0.03],
+              [0.5, -0.2, 0.03],
+              [1.7, -0.05, 0.05],
+              [2.9, 0.15, 0.08],
+              [3.7, 0.1, 0.1],
+            ],
+            widths: [0.35, 1.05, 1.55, 1.85, 1.8, 1.55, 1.45, 0.65],
+          },
+          // Eyespots (head end on right)
+          {
+            type: 'cluster',
+            origin: [0, 0, 0],
+            color: 'ink',
+            itemRadius: 0.16,
+            centers: [
+              [2.95, 0.45, 0.6],
+              [2.95, -0.15, 0.6],
+            ],
+          },
+          // Main branching digestive cavity
+          {
+            type: 'tube3d',
+            color: 'brown',
+            tubeRadius: 0.16,
+            path: [[2.55, 0.12, 0.58], [1.4, -0.06, 0.58], [0.25, -0.18, 0.58]],
+          },
+          {
+            type: 'tube3d',
+            color: 'brown',
+            tubeRadius: 0.13,
+            path: [[0.25, -0.18, 0.58], [-0.9, 0.28, 0.58], [-2.1, 0.45, 0.58]],
+          },
+          {
+            type: 'tube3d',
+            color: 'brown',
+            tubeRadius: 0.13,
+            path: [[0.25, -0.18, 0.58], [-0.95, -0.45, 0.58], [-2.15, -0.25, 0.58]],
+          },
+          // Extending muscular pharynx
+          {
+            type: 'tube3d',
+            color: 'coral',
+            tubeRadius: 0.22,
+            path: [[0.45, -0.25, 0.58], [0.55, -1.25, 0.5], [0.75, -1.85, 0.42]],
+          },
+          // Nervous cords (blue/teal) & ganglia
+          {
+            type: 'tube3d',
+            color: 'teal',
+            tubeRadius: 0.08,
+            path: [[2.5, 0.42, 0.59], [1.0, 0.25, 0.59], [-0.6, 0.25, 0.59], [-2.2, 0.45, 0.59], [-3.1, 0.42, 0.59]],
+          },
+          {
+            type: 'tube3d',
+            color: 'teal',
+            tubeRadius: 0.08,
+            path: [[2.5, -0.22, 0.59], [1.0, -0.48, 0.59], [-0.6, -0.58, 0.59], [-2.2, -0.18, 0.59], [-3.1, 0.25, 0.59]],
+          },
+          // Excretory tubules & flame cells
+          {
+            type: 'cluster',
+            origin: [0, 0, 0],
+            color: 'green',
+            itemRadius: 0.12,
+            centers: [
+              [-1.4, 0.55, 0.62],
+              [-1.95, 0.52, 0.62],
+              [-0.45, 0.45, 0.62],
+              [-1.45, -0.48, 0.62],
+            ],
+          },
+        ],
+        elements3d: [
+          { type: 'callout3d', target: [2.95, 0.45, 0.68], at: [3.85, 1.35, 1.65], text: 'بقعة عينية', color: 'ink' },
+          { type: 'callout3d', target: [2.5, 0.15, 0.62], at: [2.25, 1.55, 1.8], text: 'عقد عصبية', color: 'teal' },
+          { type: 'callout3d', target: [1.3, -0.05, 0.64], at: [0.65, 1.65, 1.7], text: 'تجويف هضمي', color: 'brown' },
+          { type: 'callout3d', target: [-0.95, 0.28, 0.62], at: [-1.45, 1.65, 1.65], text: 'حبال عصبية', color: 'teal' },
+          { type: 'callout3d', target: [-1.95, 0.52, 0.68], at: [-3.45, 1.25, 1.55], text: 'خلايا لهبية', color: 'green' },
+          { type: 'callout3d', target: [0.68, -1.75, 0.45], at: [1.65, -2.35, 0.85], text: 'بلعوم / فم', color: 'coral' },
+        ],
+      };
+
+    case 'dna_helix':
+      return {
+        title: 'تركيب حلزون DNA المزدوج',
+        caption: 'شريطان متكاملان يرتبطان بدرجات من القواعد النيتروجينية.',
+        mode: '3d',
+        points: [],
+        elements: [],
+        view3d: { yawDeg: -28, pitchDeg: 18, showFloorGrid: false, showShadow: true, showCallouts: true },
+        solids3d: [
+          {
+            type: 'helix',
+            origin: [0, 0, 0],
+            radius: 1.25,
+            height: 5.4,
+            tubeRadius: 0.14,
+            turns: 2.6,
+            doubleHelix: true,
+            color: 'blue',
+            secondaryColor: 'coral',
+            rungColor: 'yellow',
+          },
+        ],
+        elements3d: [
+          { type: 'callout3d', target: [1.25, 0, 3.9], at: [2.8, 0, 4.35], text: 'شريط سكر وفوسفات', color: 'blue' },
+          { type: 'callout3d', target: [0.0, 0.0, 2.75], at: [-2.65, 0, 2.85], text: 'قواعد نيتروجينية', color: 'orange' },
+        ],
+      };
+
     case 'cube_diagonal':
       return {
         title: 'مكعب طول حرفه 4 سم مع القطر الفضائي',

@@ -295,6 +295,53 @@ export type FigureElement =
 
 export type Vec3 = [number, number, number];
 
+export type Figure3DColor =
+  | FigureColor
+  | 'orange'
+  | 'teal'
+  | 'brown'
+  | 'lime'
+  | 'pink'
+  | 'cyan'
+  | 'yellow'
+  | 'coral'
+  | 'olive'
+  | 'beige'
+  | 'navy';
+
+export type Figure3DCutawayMode = 'none' | 'front' | 'quarter' | 'half' | 'top';
+
+export interface Figure3DLayer {
+  /** سمك الطبقة أو نسبتها من القطر الخارجي (أكبر طبقة في الخارج) */
+  thickness: number;
+  color: Figure3DColor;
+  opacity?: number;
+  label?: string;
+}
+
+export interface Figure3DSpikesConfig {
+  count?: number;
+  length?: number;
+  color?: Figure3DColor;
+  headColor?: Figure3DColor;
+  headRadius?: number;
+}
+
+export interface Figure3DPiliConfig {
+  count?: number;
+  length?: number;
+  color?: Figure3DColor;
+}
+
+export interface Figure3DFlagellaConfig {
+  count?: number;
+  length?: number;
+  amplitude?: number;
+  turns?: number;
+  color?: Figure3DColor;
+  end?: 'right' | 'left' | 'both';
+}
+
 export type Figure3DSolidType =
   | 'cube'
   | 'box'
@@ -309,7 +356,14 @@ export type Figure3DSolidType =
   | 'octahedron'
   | 'torus'
   | 'plane'
-  | 'polyhedron';
+  | 'polyhedron'
+  | 'capsule'
+  | 'cutaway_sphere'
+  | 'helix'
+  | 'capsid_helix'
+  | 'tube3d'
+  | 'cluster'
+  | 'ribbon3d';
 
 export interface Figure3DDimensionLabels {
   side?: string;
@@ -332,8 +386,8 @@ export interface Figure3DSolid {
   origin?: Vec3;
   /** دوران بالدرجات حول محاور س، ص، ع */
   rotation?: Vec3;
-  color?: FigureColor;
-  stroke?: FigureColor;
+  color?: Figure3DColor;
+  stroke?: Figure3DColor;
   opacity?: number;
   label?: string;
   /** خصائص الأبعاد (حسب نوع المجسم) */
@@ -345,6 +399,8 @@ export interface Figure3DSolid {
   topRadius?: number;
   bottomRadius?: number;
   tubeRadius?: number;
+  /** طول الجسم للكبسولة/المحفظة/الحلزون */
+  length?: number;
   /** عدد أضلاع القاعدة للهرم والمنشور (3، 4، 5، 6، ...) */
   sides?: number;
   inverted?: boolean;
@@ -363,6 +419,34 @@ export interface Figure3DSolid {
   vertices?: Vec3[];
   faces?: number[][];
   edges?: [number, number][];
+  /** خصائص المجسمات العضوية والأحيائية (مقطع عرضي + طبقات + زوائد) */
+  cutaway?: Figure3DCutawayMode;
+  layers?: Figure3DLayer[];
+  spikes?: Figure3DSpikesConfig;
+  pili?: Figure3DPiliConfig;
+  flagella?: Figure3DFlagellaConfig;
+  /** للحلزون helix و capsid_helix */
+  turns?: number;
+  doubleHelix?: boolean;
+  secondaryColor?: Figure3DColor;
+  rungColor?: Figure3DColor;
+  rows?: number;
+  subunitsPerTurn?: number;
+  /** للأنبوب المنحني tube3d والجسم العضوي ribbon3d */
+  path?: Vec3[];
+  widths?: number[];
+  thickness?: number;
+  closed?: boolean;
+  /** لتجمع الكرات cluster (مثل الرايبوسومات أو الحبيبات) */
+  centers?: Vec3[];
+  count?: number;
+  itemRadius?: number;
+  spread?: Vec3;
+  seed?: number;
+  /** لون السطح الداخلي للمقطع العرضي */
+  innerColor?: Figure3DColor;
+  /** إخفاء الحدود السوداء لمظهر عضوي أنعم */
+  smoothOnly?: boolean;
 }
 
 export interface Figure3DPoint {
@@ -372,7 +456,7 @@ export interface Figure3DPoint {
   z: number;
   label?: string;
   dot?: boolean;
-  color?: FigureColor;
+  color?: Figure3DColor;
 }
 
 export type Figure3DElement =
@@ -380,7 +464,7 @@ export type Figure3DElement =
       type: 'segment3d';
       from: string;
       to: string;
-      stroke?: FigureColor;
+      stroke?: Figure3DColor;
       dashed?: boolean;
       width?: number;
       label?: string;
@@ -389,9 +473,9 @@ export type Figure3DElement =
   | {
       type: 'polygon3d';
       points: string[];
-      fill?: FigureColor | 'none';
+      fill?: Figure3DColor | 'none';
       fillOpacity?: number;
-      stroke?: FigureColor;
+      stroke?: Figure3DColor;
       dashed?: boolean;
       label?: string;
     }
@@ -400,9 +484,9 @@ export type Figure3DElement =
       center: string;
       normal?: Vec3;
       r: number;
-      fill?: FigureColor | 'none';
+      fill?: Figure3DColor | 'none';
       fillOpacity?: number;
-      stroke?: FigureColor;
+      stroke?: Figure3DColor;
       dashed?: boolean;
       label?: string;
     }
@@ -413,7 +497,7 @@ export type Figure3DElement =
       b: string;
       label?: string;
       right?: boolean;
-      color?: FigureColor;
+      color?: Figure3DColor;
       r?: number;
     }
   | {
@@ -422,7 +506,17 @@ export type Figure3DElement =
       y: number;
       z: number;
       text: string;
-      color?: FigureColor;
+      color?: Figure3DColor;
+    }
+  | {
+      type: 'callout3d';
+      /** نقطة الارتكاز على المجسم (إحداثيات [س، ص، ع] أو معرف نقطة في points3d) */
+      target: Vec3 | string;
+      /** موضع بطاقة التسمية في الفضاء (مطلق) أو إزاحة نسبية offset */
+      at?: Vec3;
+      offset?: Vec3;
+      text: string;
+      color?: Figure3DColor;
     };
 
 export interface Figure3DView {
@@ -437,6 +531,8 @@ export interface Figure3DView {
   showHiddenEdges?: boolean;
   opacity?: number;
   showShadow?: boolean;
+  /** إظهار أو إخفاء تسميات callout3d افتراضياً (مفيد لأسئلة الاختبار الذاتي!) */
+  showCallouts?: boolean;
 }
 
 /** شكل هندسي قابل للرسم متجهياً بدقة داخل الأسئلة والشرح (ثنائي الأبعاد 2D أو مجسّم ثلاثي الأبعاد 3D) */

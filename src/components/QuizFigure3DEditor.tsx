@@ -5,12 +5,13 @@ import {
   Trash2,
 } from 'lucide-react';
 import type {
+  Figure3DColor,
+  Figure3DCutawayMode,
   Figure3DSolid,
   Figure3DSolidType,
-  FigureColor,
   QuizFigure,
 } from '../types';
-import { FIGURE_COLOR_MAP, FIGURE_LIMITS } from '../quizFigure';
+import { FIGURE_LIMITS } from '../quizFigure';
 import {
   createFigure3DFromPreset,
   FIGURE3D_PRESETS,
@@ -18,7 +19,27 @@ import {
 import { toNumber } from '../quizChart';
 import { Figure3DView } from './Figure3DView';
 
-const COLORS: FigureColor[] = ['blue', 'green', 'gold', 'purple', 'red', 'ink', 'gray', 'white'];
+const COLOR_SWATCHES: Array<{ value: Figure3DColor; hex: string; label: string }> = [
+  { value: 'blue', hex: '#1899D6', label: 'أزرق' },
+  { value: 'cyan', hex: '#0891B2', label: 'سماوي' },
+  { value: 'teal', hex: '#0F766E', label: 'تركواز' },
+  { value: 'green', hex: '#46A302', label: 'أخضر' },
+  { value: 'lime', hex: '#65A30D', label: 'ليموني' },
+  { value: 'olive', hex: '#4D5E26', label: 'زيتوني' },
+  { value: 'yellow', hex: '#EAB308', label: 'أصفر' },
+  { value: 'gold', hex: '#D99400', label: 'ذهبي' },
+  { value: 'orange', hex: '#D96B12', label: 'برتقالي' },
+  { value: 'coral', hex: '#C24D3F', label: 'مرجاني' },
+  { value: 'red', hex: '#DC2626', label: 'أحمر' },
+  { value: 'pink', hex: '#DB2777', label: 'وردي' },
+  { value: 'purple', hex: '#8938D6', label: 'بنفسجي' },
+  { value: 'brown', hex: '#7C4A26', label: 'بني' },
+  { value: 'beige', hex: '#D4BE92', label: 'بيج' },
+  { value: 'navy', hex: '#1E3A8A', label: 'كحلي' },
+  { value: 'ink', hex: '#2F3640', label: 'داكن' },
+  { value: 'gray', hex: '#94A3B8', label: 'رمادي' },
+  { value: 'white', hex: '#F1F5F9', label: 'أبيض' },
+];
 
 const SOLID_TYPES: { value: Figure3DSolidType; label: string }[] = [
   { value: 'cube', label: 'مكعب' },
@@ -32,8 +53,15 @@ const SOLID_TYPES: { value: Figure3DSolidType; label: string }[] = [
   { value: 'prism', label: 'منشور منتظم' },
   { value: 'tetrahedron', label: 'رباعي وجوه منتظم' },
   { value: 'octahedron', label: 'ثماني وجوه منتظم' },
-  { value: 'torus', label: 'طوق (حلقة)' },
+  { value: 'torus', label: 'طوق / بلازميد' },
   { value: 'plane', label: 'مستوى / مقطع' },
+  { value: 'capsule', label: 'كبسولة / خلية بكتيرية (أحياء)' },
+  { value: 'cutaway_sphere', label: 'كرة مقطوعة / فيروس بأشواك (أحياء)' },
+  { value: 'helix', label: 'حلزون DNA / RNA (أحياء)' },
+  { value: 'capsid_helix', label: 'محفظة حلزونية TMV (أحياء)' },
+  { value: 'tube3d', label: 'أنبوب / كروموسوم / عصب (أحياء)' },
+  { value: 'cluster', label: 'تجمع حبيبات / رايبوسومات (أحياء)' },
+  { value: 'ribbon3d', label: 'جسم عضوي مفلطح (أحياء)' },
 ];
 
 const inp =
@@ -104,6 +132,51 @@ export const QuizFigure3DEditor: React.FC<Props> = ({ figure, onChange }) => {
       base.width = 6;
       base.depth = 6;
       base.opacity = 0.28;
+    } else if (type === 'capsule') {
+      base.radius = 1.45;
+      base.length = 4.4;
+      base.color = 'yellow';
+      base.cutaway = 'front';
+      base.innerColor = 'beige';
+      base.pili = { count: 32, length: 0.55, color: 'brown' };
+      base.flagella = { count: 2, length: 2.8, amplitude: 0.4, turns: 2, color: 'olive', end: 'right' };
+    } else if (type === 'cutaway_sphere') {
+      base.radius = 2.3;
+      base.color = 'coral';
+      base.cutaway = 'front';
+      base.innerColor = 'teal';
+      base.spikes = { count: 28, length: 0.65, color: 'olive', headColor: 'yellow', headRadius: 0.15 };
+    } else if (type === 'helix') {
+      base.radius = 1.1;
+      base.height = 4.8;
+      base.tubeRadius = 0.13;
+      base.turns = 2.8;
+      base.doubleHelix = true;
+      base.secondaryColor = 'coral';
+    } else if (type === 'capsid_helix') {
+      base.radius = 1.45;
+      base.height = 4.5;
+      base.rows = 9;
+      base.subunitsPerTurn = 12;
+      base.color = 'green';
+      base.secondaryColor = 'blue';
+      base.showAxis = true;
+    } else if (type === 'tube3d') {
+      base.tubeRadius = 0.14;
+      base.color = 'blue';
+      base.path = [[-2, 0, 1], [-0.8, -0.8, 1.5], [0.5, 0.7, 1.2], [2, -0.2, 1.6]];
+    } else if (type === 'cluster') {
+      base.count = 22;
+      base.itemRadius = 0.12;
+      base.spread = [2.0, 1.0, 0.8];
+      base.color = 'purple';
+    } else if (type === 'ribbon3d') {
+      base.color = 'orange';
+      base.innerColor = 'beige';
+      base.thickness = 0.45;
+      base.cutaway = 'front';
+      base.path = [[-3, 0.2, 0.4], [-1.2, -0.1, 0.4], [1.0, -0.1, 0.4], [3, 0.2, 0.4]];
+      base.widths = [0.4, 1.6, 1.5, 0.7];
     }
     update({ solids3d: [...solids, base] });
   };
@@ -122,25 +195,34 @@ export const QuizFigure3DEditor: React.FC<Props> = ({ figure, onChange }) => {
       {/* معرض قوالب 3D */}
       <div className="flex flex-col gap-1.5">
         <span className="text-[11px] font-black text-[#0A84C1] flex items-center gap-1">
-          <Box className="w-3.5 h-3.5" /> قوالب مجسمات ثلاثية الأبعاد (3D) جاهزة:
+          <Box className="w-3.5 h-3.5" /> قوالب مجسمات 3D جاهزة (أحياء ورياضيات):
         </span>
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-1.5 max-h-[175px] overflow-y-auto pr-0.5">
-          {FIGURE3D_PRESETS.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              onClick={() => onChange(createFigure3DFromPreset(p.id))}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white hover:bg-[#E8F8FF] border-2 border-b-3 border-[#E5E5E5] hover:border-[#1CB0F6] text-right cursor-pointer transition-all"
-              title={p.desc}
-            >
-              <span className="px-1.5 py-0.5 rounded-lg bg-[#E8F8FF] text-[#0A84C1] text-[10px] font-black shrink-0">
-                {p.badge}
-              </span>
-              <span className="text-[11px] font-black text-[#3C3C3C] leading-tight truncate">
-                {p.label}
-              </span>
-            </button>
-          ))}
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-1.5 max-h-[210px] overflow-y-auto pr-0.5">
+          {FIGURE3D_PRESETS.map((p) => {
+            const isBio = p.category === 'bio';
+            return (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => onChange(createFigure3DFromPreset(p.id))}
+                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white border-2 border-b-3 border-[#E5E5E5] text-right cursor-pointer transition-all ${
+                  isBio ? 'hover:bg-[#ECFDF5] hover:border-[#58CC02]' : 'hover:bg-[#E8F8FF] hover:border-[#1CB0F6]'
+                }`}
+                title={p.desc}
+              >
+                <span
+                  className={`px-1.5 py-0.5 rounded-lg text-[10px] font-black shrink-0 ${
+                    isBio ? 'bg-[#ECFDF5] text-[#15803D]' : 'bg-[#E8F8FF] text-[#0A84C1]'
+                  }`}
+                >
+                  {p.badge}
+                </span>
+                <span className="text-[11px] font-black text-[#3C3C3C] leading-tight truncate">
+                  {p.label}
+                </span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -202,6 +284,15 @@ export const QuizFigure3DEditor: React.FC<Props> = ({ figure, onChange }) => {
                   className="accent-[#58CC02]"
                 />
                 ظل أرضي
+              </label>
+              <label className="flex items-center gap-1 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={view.showCallouts !== false}
+                  onChange={(e) => updateView({ showCallouts: e.target.checked })}
+                  className="accent-[#1CB0F6]"
+                />
+                إظهار التسميات
               </label>
             </div>
           </div>
@@ -270,18 +361,18 @@ export const QuizFigure3DEditor: React.FC<Props> = ({ figure, onChange }) => {
 
                     {/* الألوان */}
                     <div className="flex flex-wrap items-center gap-1">
-                      {COLORS.map((c) => (
+                      {COLOR_SWATCHES.map((c) => (
                         <button
-                          key={c}
+                          key={c.value}
                           type="button"
-                          onClick={() => updateSolid(idx, { color: c })}
-                          className={`w-5 h-5 rounded-full border-2 cursor-pointer ${
-                            (s.color ?? 'blue') === c
-                              ? 'border-[#3C3C3C] scale-110'
+                          onClick={() => updateSolid(idx, { color: c.value })}
+                          className={`w-4 h-4 rounded-full border-2 cursor-pointer ${
+                            (s.color ?? 'blue') === c.value
+                              ? 'border-[#3C3C3C] scale-115'
                               : 'border-white shadow-xs'
                           }`}
-                          style={{ backgroundColor: FIGURE_COLOR_MAP[c].stroke }}
-                          title={FIGURE_COLOR_MAP[c].label}
+                          style={{ backgroundColor: c.hex }}
+                          title={c.label}
                         />
                       ))}
                       <input
@@ -291,6 +382,28 @@ export const QuizFigure3DEditor: React.FC<Props> = ({ figure, onChange }) => {
                         onChange={(e) => updateSolid(idx, { label: e.target.value || undefined })}
                       />
                     </div>
+
+                    {/* خيارات المقطع العرضي للأشكال العضوية */}
+                    {(s.type === 'capsule' || s.type === 'cutaway_sphere' || s.type === 'ribbon3d') && (
+                      <div className="flex flex-wrap items-center gap-2 text-[10px] font-black text-[#555555]">
+                        <label className="flex items-center gap-1">
+                          المقطع:
+                          <select
+                            value={s.cutaway ?? 'none'}
+                            onChange={(e) =>
+                              updateSolid(idx, { cutaway: e.target.value as Figure3DCutawayMode })
+                            }
+                            className="rounded-lg border border-[#DCDCDC] bg-white px-1.5 py-0.5 text-[10px] font-bold"
+                          >
+                            <option value="none">مغلق كامل</option>
+                            <option value="front">مفتوح أمامي</option>
+                            <option value="quarter">مقطع ربع</option>
+                            <option value="half">مقطع نصف</option>
+                            <option value="top">مقطع علوي</option>
+                          </select>
+                        </label>
+                      </div>
+                    )}
 
                     {/* الأبعاد حسب النوع */}
                     <div className="grid grid-cols-3 gap-1.5 text-[10px] font-black text-[#666666]">
@@ -456,6 +569,138 @@ export const QuizFigure3DEditor: React.FC<Props> = ({ figure, onChange }) => {
                               className={`${inp} font-latin mt-0.5`}
                               value={s.depth ?? 6}
                               onChange={(e) => updateSolid(idx, { depth: parseNum(e.target.value, 6) })}
+                            />
+                          </label>
+                        </>
+                      )}
+                      {s.type === 'capsule' && (
+                        <>
+                          <label>
+                            نصف القطر
+                            <input
+                              dir="ltr"
+                              className={`${inp} font-latin mt-0.5`}
+                              value={s.radius ?? 1.45}
+                              onChange={(e) => updateSolid(idx, { radius: parseNum(e.target.value, 1.45) })}
+                            />
+                          </label>
+                          <label>
+                            الطول
+                            <input
+                              dir="ltr"
+                              className={`${inp} font-latin mt-0.5`}
+                              value={s.length ?? 4.5}
+                              onChange={(e) => updateSolid(idx, { length: parseNum(e.target.value, 4.5) })}
+                            />
+                          </label>
+                        </>
+                      )}
+                      {s.type === 'cutaway_sphere' && (
+                        <label>
+                          نصف القطر
+                          <input
+                            dir="ltr"
+                            className={`${inp} font-latin mt-0.5`}
+                            value={s.radius ?? 2.35}
+                            onChange={(e) => updateSolid(idx, { radius: parseNum(e.target.value, 2.35) })}
+                          />
+                        </label>
+                      )}
+                      {s.type === 'helix' && (
+                        <>
+                          <label>
+                            نصف القطر
+                            <input
+                              dir="ltr"
+                              className={`${inp} font-latin mt-0.5`}
+                              value={s.radius ?? 1.0}
+                              onChange={(e) => updateSolid(idx, { radius: parseNum(e.target.value, 1.0) })}
+                            />
+                          </label>
+                          <label>
+                            الارتفاع
+                            <input
+                              dir="ltr"
+                              className={`${inp} font-latin mt-0.5`}
+                              value={s.height ?? 4.5}
+                              onChange={(e) => updateSolid(idx, { height: parseNum(e.target.value, 4.5) })}
+                            />
+                          </label>
+                          <label>
+                            اللفات
+                            <input
+                              dir="ltr"
+                              className={`${inp} font-latin mt-0.5`}
+                              value={s.turns ?? 3}
+                              onChange={(e) => updateSolid(idx, { turns: parseNum(e.target.value, 3) })}
+                            />
+                          </label>
+                        </>
+                      )}
+                      {s.type === 'capsid_helix' && (
+                        <>
+                          <label>
+                            نصف القطر
+                            <input
+                              dir="ltr"
+                              className={`${inp} font-latin mt-0.5`}
+                              value={s.radius ?? 1.5}
+                              onChange={(e) => updateSolid(idx, { radius: parseNum(e.target.value, 1.5) })}
+                            />
+                          </label>
+                          <label>
+                            الارتفاع
+                            <input
+                              dir="ltr"
+                              className={`${inp} font-latin mt-0.5`}
+                              value={s.height ?? 4.5}
+                              onChange={(e) => updateSolid(idx, { height: parseNum(e.target.value, 4.5) })}
+                            />
+                          </label>
+                          <label>
+                            الصفوف
+                            <input
+                              dir="ltr"
+                              className={`${inp} font-latin mt-0.5`}
+                              value={s.rows ?? 10}
+                              onChange={(e) =>
+                                updateSolid(idx, { rows: Math.max(4, Math.min(18, Math.round(parseNum(e.target.value, 10)))) })
+                              }
+                            />
+                          </label>
+                        </>
+                      )}
+                      {s.type === 'tube3d' && (
+                        <label>
+                          سمك الأنبوب
+                          <input
+                            dir="ltr"
+                            className={`${inp} font-latin mt-0.5`}
+                            value={s.tubeRadius ?? 0.12}
+                            onChange={(e) => updateSolid(idx, { tubeRadius: parseNum(e.target.value, 0.12) })}
+                          />
+                        </label>
+                      )}
+                      {s.type === 'cluster' && (
+                        <>
+                          <label>
+                            العدد
+                            <input
+                              dir="ltr"
+                              className={`${inp} font-latin mt-0.5`}
+                              value={s.count ?? 20}
+                              onChange={(e) =>
+                                updateSolid(idx, { count: Math.max(1, Math.min(120, Math.round(parseNum(e.target.value, 20)))) })
+                              }
+                            />
+                          </label>
+                          <label>
+                            حجم الحبيبة
+                            <input
+                              dir="ltr"
+                              className={`${inp} font-latin mt-0.5`}
+                              value={s.itemRadius ?? 0.12}
+                              onChange={(e) => updateSolid(idx, { itemRadius: parseNum(e.target.value, 0.12) })}
                             />
                           </label>
                         </>

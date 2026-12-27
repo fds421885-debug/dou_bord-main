@@ -1,23 +1,22 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Box,
   Eye,
   EyeOff,
   Maximize2,
   RotateCcw,
+  Tag,
   X,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import type { FigureColor, Figure3DPoint, QuizFigure, Vec3 } from '../types';
-import { FIGURE_COLOR_MAP, formatFigureLabel } from '../quizFigure';
+import type { Figure3DColor, Figure3DPoint, QuizFigure, Vec3 } from '../types';
+import { formatFigureLabel } from '../quizFigure';
 import {
   buildSolidMesh,
   vAdd,
   vCross,
   vDot,
-  vLen,
-  vMid,
   vNorm,
   vScale,
   vSub,
@@ -32,28 +31,66 @@ interface Figure3DViewProps {
 
 const FONT_STACK = "'Cairo', 'Nunito', system-ui, sans-serif";
 
-const FACE_BASE_RGB: Record<FigureColor, [number, number, number]> = {
-  ink: [86, 96, 112],
-  blue: [76, 193, 250],
-  green: [108, 219, 44],
-  gold: [255, 206, 56],
-  purple: [179, 122, 240],
-  red: [255, 108, 108],
-  gray: [184, 192, 204],
+const FACE_BASE_RGB: Record<Figure3DColor, [number, number, number]> = {
+  ink: [68, 78, 96],
+  blue: [64, 178, 246],
+  green: [88, 198, 66],
+  gold: [248, 196, 52],
+  purple: [172, 114, 236],
+  red: [238, 86, 86],
+  gray: [176, 184, 198],
   white: [244, 247, 251],
+  orange: [242, 148, 56],
+  teal: [56, 178, 168],
+  brown: [148, 96, 58],
+  lime: [152, 212, 62],
+  pink: [238, 118, 172],
+  cyan: [56, 198, 224],
+  yellow: [246, 218, 76],
+  coral: [224, 108, 94],
+  olive: [122, 142, 74],
+  beige: [228, 210, 176],
+  navy: [42, 76, 138],
 };
 
-function colorStroke(c?: FigureColor | 'none'): string {
-  if (!c || c === 'none') return FIGURE_COLOR_MAP.ink.stroke;
-  return FIGURE_COLOR_MAP[c]?.stroke ?? FIGURE_COLOR_MAP.ink.stroke;
+const COLOR_STROKE_HEX: Record<Figure3DColor, string> = {
+  ink: '#2F3640',
+  blue: '#1899D6',
+  green: '#46A302',
+  gold: '#D99400',
+  purple: '#8938D6',
+  red: '#DC2626',
+  gray: '#94A3B8',
+  white: '#CBD5E1',
+  orange: '#D96B12',
+  teal: '#0F766E',
+  brown: '#7C4A26',
+  lime: '#65A30D',
+  pink: '#DB2777',
+  cyan: '#0891B2',
+  yellow: '#B48800',
+  coral: '#C24D3F',
+  olive: '#4D5E26',
+  beige: '#A89060',
+  navy: '#1E3A8A',
+};
+
+function colorStroke(c?: Figure3DColor | 'none'): string {
+  if (!c || c === 'none') return COLOR_STROKE_HEX.ink;
+  return COLOR_STROKE_HEX[c] ?? COLOR_STROKE_HEX.ink;
 }
 
-function colorText(c?: FigureColor | 'none'): string {
-  if (!c || c === 'none') return FIGURE_COLOR_MAP.ink.text;
-  return FIGURE_COLOR_MAP[c]?.text ?? FIGURE_COLOR_MAP.ink.text;
+function colorText(c?: Figure3DColor | 'none'): string {
+  if (!c || c === 'none') return COLOR_STROKE_HEX.ink;
+  return COLOR_STROKE_HEX[c] ?? COLOR_STROKE_HEX.ink;
 }
 
-function shadeFaceRgb(color: FigureColor, lum: number): string {
+function colorFill(c?: Figure3DColor | 'none'): string {
+  if (!c || c === 'none') return 'none';
+  return shadeFaceRgb(c, 1.05);
+}
+
+function shadeFaceRgb(color: Figure3DColor, lum: number): string {
   const [r, g, b] = FACE_BASE_RGB[color] ?? FACE_BASE_RGB.blue;
   const f = Math.max(0.32, Math.min(1.22, lum));
   const blendWhite = f > 1 ? Math.min(0.45, (f - 1) * 1.4) : 0;
@@ -104,8 +141,17 @@ export const Figure3DView: React.FC<Figure3DViewProps> = ({
   const [pitch, setPitch] = useState(defaultPitch);
   const [zoomFactor, setZoomFactor] = useState(defaultZoom);
   const [xray, setXray] = useState(Boolean(viewCfg?.wireframe));
+  const [showCallouts, setShowCallouts] = useState(viewCfg?.showCallouts !== false);
   const [fullscreen, setFullscreen] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
+
+  useEffect(() => {
+    setYaw(defaultYaw);
+    setPitch(defaultPitch);
+    setZoomFactor(defaultZoom);
+    setXray(Boolean(viewCfg?.wireframe));
+    setShowCallouts(viewCfg?.showCallouts !== false);
+  }, [defaultYaw, defaultPitch, defaultZoom, viewCfg?.wireframe, viewCfg?.showCallouts]);
 
   const dragRef = useRef<{
     pointerId: number;
@@ -130,7 +176,20 @@ export const Figure3DView: React.FC<Figure3DViewProps> = ({
     pts3d.forEach((p) => allPts.push([p.x, p.y, p.z]));
     els3d.forEach((el) => {
       if (el.type === 'label3d') allPts.push([el.x, el.y, el.z]);
-      else if (el.type === 'circle3d') {
+      else if (el.type === 'callout3d') {
+        const tgt: Vec3 | null =
+          typeof el.target === 'string'
+            ? (() => {
+                const pt = ptsMap.get(el.target);
+                return pt ? [pt.x, pt.y, pt.z] : null;
+              })()
+            : el.target;
+        if (tgt) {
+          allPts.push(tgt);
+          const lblPos = el.at ?? vAdd(tgt, el.offset ?? [1.5, 0, 1.2]);
+          allPts.push(lblPos);
+        }
+      } else if (el.type === 'circle3d') {
         const c = ptsMap.get(el.center);
         if (c) {
           allPts.push([c.x - el.r, c.y - el.r, c.z]);
@@ -193,7 +252,10 @@ export const Figure3DView: React.FC<Figure3DViewProps> = ({
     setPitch(defaultPitch);
     setZoomFactor(defaultZoom);
     setXray(Boolean(viewCfg?.wireframe));
+    setShowCallouts(viewCfg?.showCallouts !== false);
   };
+
+  const hasCallouts = scene.els3d.some((el) => el.type === 'callout3d');
 
   const applyPresetView = (preset: 'iso' | 'front' | 'side' | 'top') => {
     if (preset === 'iso') {
@@ -404,10 +466,7 @@ export const Figure3DView: React.FC<Figure3DViewProps> = ({
         const projPts = pts.map((p) => project([p.x, p.y, p.z]));
         const avgZ = projPts.reduce((s, p) => s + p.z, 0) / projPts.length;
         const attr = projPts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
-        const fillCol =
-          el.fill === 'none'
-            ? 'none'
-            : FIGURE_COLOR_MAP[el.fill ?? 'blue']?.fill ?? '#DDF4FF';
+        const fillCol = el.fill === 'none' ? 'none' : colorFill(el.fill ?? 'blue');
         drawList.push({
           key: `el_poly_${idx}`,
           z: avgZ + 0.08,
@@ -439,10 +498,7 @@ export const Figure3DView: React.FC<Figure3DViewProps> = ({
         }
         const avgZ = projPts.reduce((s, p) => s + p.z, 0) / projPts.length;
         const attr = projPts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
-        const fillCol =
-          el.fill === 'none'
-            ? 'none'
-            : FIGURE_COLOR_MAP[el.fill ?? 'blue']?.fill ?? '#DDF4FF';
+        const fillCol = el.fill === 'none' ? 'none' : colorFill(el.fill ?? 'blue');
         drawList.push({
           key: `el_circle_${idx}`,
           z: avgZ + 0.1,
@@ -687,10 +743,78 @@ export const Figure3DView: React.FC<Figure3DViewProps> = ({
       );
     });
 
-    // Subtle distance hint on empty midpoint check
-    const _unused = vMid;
-    void _unused;
-    void vLen;
+    const calloutNodes: React.ReactNode[] = [];
+    if (showCallouts) {
+      scene.els3d.forEach((el, idx) => {
+        if (el.type !== 'callout3d') return;
+        const tgt: Vec3 | null =
+          typeof el.target === 'string'
+            ? (() => {
+                const pt = scene.ptsMap.get(el.target);
+                return pt ? [pt.x, pt.y, pt.z] : null;
+              })()
+            : el.target;
+        if (!tgt) return;
+        const lblPos: Vec3 = el.at ?? vAdd(tgt, el.offset ?? [1.5, 0, 1.2]);
+        const p1 = project(tgt);
+        const p2 = project(lblPos);
+        const col = colorStroke(el.color ?? 'blue');
+        const txtCol = colorText(el.color ?? 'ink');
+        const formatted = formatFigureLabel(el.text);
+        const approxW = Math.max(46, Math.min(180, formatted.length * 7.6 + 20));
+        const boxH = 23;
+        // Clamp label box safely inside viewport
+        const bx = Math.max(approxW * 0.5 + 6, Math.min(W - approxW * 0.5 - 6, p2.x));
+        const by = Math.max(boxH * 0.5 + 6, Math.min(H - boxH * 0.5 - 6, p2.y));
+        const edgeX = bx >= p1.x ? bx - approxW * 0.5 + 2 : bx + approxW * 0.5 - 2;
+        const elbowX = bx >= p1.x ? edgeX - 10 : edgeX + 10;
+
+        calloutNodes.push(
+          <g key={`co_${idx}`}>
+            <polyline
+              points={`${p1.x.toFixed(1)},${p1.y.toFixed(1)} ${elbowX.toFixed(1)},${by.toFixed(1)} ${edgeX.toFixed(1)},${by.toFixed(1)}`}
+              fill="none"
+              stroke="#FFFFFF"
+              strokeWidth={4}
+              strokeLinejoin="round"
+              strokeLinecap="round"
+            />
+            <polyline
+              points={`${p1.x.toFixed(1)},${p1.y.toFixed(1)} ${elbowX.toFixed(1)},${by.toFixed(1)} ${edgeX.toFixed(1)},${by.toFixed(1)}`}
+              fill="none"
+              stroke={col}
+              strokeWidth={1.7}
+              strokeLinejoin="round"
+              strokeLinecap="round"
+            />
+            <circle cx={p1.x} cy={p1.y} r={3.8} fill={col} stroke="#FFFFFF" strokeWidth={1.6} />
+            <rect
+              x={bx - approxW * 0.5}
+              y={by - boxH * 0.5}
+              width={approxW}
+              height={boxH}
+              rx={8}
+              fill="#FFFFFF"
+              fillOpacity={0.96}
+              stroke={col}
+              strokeWidth={1.7}
+            />
+            <text
+              x={bx}
+              y={by + 4}
+              textAnchor="middle"
+              fontFamily={FONT_STACK}
+              fontWeight={800}
+              fontSize={11.5}
+              fill={txtCol}
+              style={{ userSelect: 'none' }}
+            >
+              {formatted}
+            </text>
+          </g>
+        );
+      });
+    }
 
     return (
       <svg
@@ -710,6 +834,7 @@ export const Figure3DView: React.FC<Figure3DViewProps> = ({
         ))}
         {pointNodes}
         {overlayLabels}
+        {calloutNodes}
       </svg>
     );
   };
@@ -775,6 +900,21 @@ export const Figure3DView: React.FC<Figure3DViewProps> = ({
           </div>
 
           <div className="flex items-center gap-1">
+            {hasCallouts && (
+              <button
+                type="button"
+                onClick={() => setShowCallouts((v) => !v)}
+                className={`px-2 py-1 rounded-lg border text-[10px] font-black flex items-center gap-1 cursor-pointer ${
+                  showCallouts
+                    ? 'bg-[#E8F8FF] border-[#1CB0F6] text-[#0A84C1]'
+                    : 'bg-white border-[#E5E5E5] text-[#555555]'
+                }`}
+                title="إظهار أو إخفاء التسميات التشريحية للاختبار الذاتي"
+              >
+                <Tag className="w-3 h-3" />
+                تسميات
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setXray((v) => !v)}
@@ -870,6 +1010,19 @@ export const Figure3DView: React.FC<Figure3DViewProps> = ({
                 ))}
               </div>
               <div className="flex items-center gap-1.5">
+                {hasCallouts && (
+                  <button
+                    type="button"
+                    onClick={() => setShowCallouts((v) => !v)}
+                    className={`px-3 py-1.5 rounded-xl border-2 text-xs font-black flex items-center gap-1 cursor-pointer ${
+                      showCallouts
+                        ? 'bg-[#E8F8FF] border-[#1CB0F6] text-[#0A84C1]'
+                        : 'bg-white border-[#E5E5E5] text-[#3C3C3C]'
+                    }`}
+                  >
+                    <Tag className="w-3.5 h-3.5" /> {showCallouts ? 'إخفاء التسميات' : 'إظهار التسميات'}
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setXray((v) => !v)}

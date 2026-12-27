@@ -548,6 +548,163 @@ const PROMPT_TAIL = String.raw`=================================================
    - يمكن استخدام نفس بنية 3D داخل "explanationFigure" لشرح الحل (مثلاً إظهار مثلث فيثاغورس داخل المخروط أو الهرم في خطوة الحل!).
 
 ================================================================
+خامساً (ج): الرسوم التشريحية والأحيائية ثلاثية الأبعاد (بكتيريا، فيروسات، خلايا، ديدان، DNA، تسميات تشريحية)!
+================================================================
+يدعم محرك الـ 3D أيضاً إنشاء **رسوم أحيائية وتشريحية مقطعية ثلاثية الأبعاد** شبيهة تماماً برسوم الكتب المدرسية (مثل الخلية البكتيرية، فيروس الأنفلونزا، فيروس تبرقش التبغ الحلزوني، الديدان المفلطحة مثل البلاناريا، حلزون DNA، الخلايا والعضيات)، مع **تسميات تشريحية بخطوط إشارة (callout3d)** يمكن للطالب إظهارها أو إخفاؤها للاختبار الذاتي عبر زر «تسميات»!
+
+1) **لوحة الألوان الأحيائية الموسّعة لـ 3D (بالإضافة للألوان الـ 8 الأساسية)**:
+   - الأساسية: "ink", "blue", "green", "gold", "purple", "red", "gray", "white".
+   - الأحيائية الإضافية: "orange" (برتقالي), "teal" (تركوازي/سيتوبلازم), "brown" (بني/جدار خلوي), "lime" (ليموني), "pink" (وردي), "cyan" (سماوي/RNA), "yellow" (أصفر/محفظة), "coral" (مرجاني/غلاف فيروسي), "olive" (زيتوني/أسواط وأغشية), "beige" (بيج/سيتوبلازم فاتح), "navy" (كحلي).
+
+2) **المجسمات العضوية والتشريحية الـ 7 الجديدة داخل solids3d**:
+   - **1) "capsule"** (كبسولة / خلية بكتيرية عصوية مقطوعة متعددة الطبقات مع هديبات وأسواط!):
+     • الأبعاد: origin ([x,y,z] منتصف القاعدة السفلية)، radius (نصف القطر، مثل 1.55)، length (طول الجسم، مثل 4.5).
+     • المقطع العرضي: cutaway: "none" | "front" | "quarter" | "half" | "top".
+     • الطبقات المتحدة المركز: layers: [ { "thickness": 0.22, "color": "yellow", "opacity": 0.95, "label": "محفظة" }, { "thickness": 0.16, "color": "brown", "label": "جدار خلوي" }, { "thickness": 0.11, "color": "olive", "label": "غشاء بلازمي" } ] (تُرتّب من الخارج إلى الداخل!)، innerColor (لون التجويف الداخلي/السيتوبلازم، مثل "beige").
+     • الهديبات (pili): pili: { "count": 44, "length": 0.6, "color": "brown" }.
+     • الأسواط (flagella): flagella: { "count": 3, "length": 3.1, "amplitude": 0.42, "turns": 2.1, "color": "olive", "end": "right" | "left" | "both" }.
+   - **2) "cutaway_sphere"** (كرة مقطوعة متعددة الطبقات مع أشواك بروتينية — مثالية للفيروسات الكروية مثل الأنفلونزا وكورونا، وللخلايا والأنوية والكرة الأرضية!):
+     • الأبعاد: origin (أسفل الكرة)، radius (مثل 2.35)، cutaway: "front" | "quarter" | "half" | "top" | "none"، innerColor (لون التجويف الداخلي، مثل "teal").
+     • الطبقات المتحدة المركز: layers: [ { "thickness": 0.24, "color": "coral", "label": "غلاف" }, { "thickness": 0.26, "color": "green", "label": "محفظة" } ].
+     • الأشواك البروتينية (spikes): spikes: { "count": 32, "length": 0.72, "color": "olive", "headColor": "yellow", "headRadius": 0.16 }.
+   - **3) "helix"** (حلزون مفرد RNA أو مزدوج DNA!):
+     • الأبعاد: origin، radius، height، tubeRadius (افتراضي 0.12)، turns (عدد اللفات، مثل 3.2)، doubleHelix: true (لـ DNA مزدوج)، color (الشريط الأول)، secondaryColor (الشريط الثاني)، rungColor (درجات القواعد النيتروجينية).
+   - **4) "capsid_helix"** (أسطوانة حلزونية مكونة من وحدات بروتينية متراصة — مطابقة تماماً لفيروس تبرقش أوراق نبات التبغ TMV!):
+     • الأبعاد: origin، radius (مثل 1.5)، height (مثل 4.5)، rows (عدد الصفوف، 4..18)، subunitsPerTurn (8..20)، color (لون الوحدات البروتينية، مثل "green")، secondaryColor (لون شريط RNA البارز من الأعلى، مثل "blue")، showAxis: true (لإظهار شريط RNA الحلزوني البارز من الأعلى!).
+   - **5) "tube3d"** (أنبوب ثلاثي الأبعاد ناعم يمر بنقاط path — للكروموسوم البكتيري المتشابك، الأسواط المخصصة، الحبال العصبية، التجويف الهضمي المتفرع، الأوعية الدموية، البلعوم، الأنابيب الإخراجية!):
+     • الخصائص: path: [[x,y,z], ...] (نقطتان حتى 120 نقطة)، tubeRadius (مثل 0.12)، color، closed: true/false (للحلقات المغلقة).
+     • ملاحظة: للبلازميدات الحلقية الصغيرة داخل البكتيريا استخدم "type": "torus" بأبعاد صغيرة مع تدوير rotation!
+   - **6) "cluster"** (تجمع كرات ثلاثية الأبعاد — للرايبوسومات المنتشرة داخل السيتوبلازم، الحبيبات، البقع العينية، الخلايا اللهبية!):
+     • إما تلقائياً داخل حجم بيضاوي: origin، count (عدد الكرات)، itemRadius (نصف قطر كل كرة)، spread: [rx, ry, rz]، seed (رقم لتثبيت التوزيع)، color.
+     • أو بمواضع دقيقة محددة: centers: [[x,y,z], ...] مع itemRadius و color.
+   - **7) "ribbon3d"** (جسم عضوي شريطي مفلطح ومنحنٍ متغير العرض مع مقطع علوي — مثالي للديدان المفلطحة مثل البلاناريا والأوراق والأعضاء المسطحة!):
+     • الخصائص: path: [[x,y,z], ...] (خط المنتصف)، widths: [w1, w2, ...] (العرض عند كل نقطة)، thickness (السمك)، cutaway: "front" (لكشف التجويف الداخلي بلون innerColor)، color (لون الجسم الخارجي)، innerColor (لون السطح المكشوف)، stroke.
+
+3) **التسميات التشريحية بخطوط إشارة ("callout3d") داخل elements3d — مهمة جداً!**:
+   - ترسم نقطة ارتكاز صغيرة على الجزء المطلوب + خط إشارة مكسور نظيف + بطاقة بيضاء مؤطرة تحتوي الاسم العربي وتتحرك ديناميكياً مع تدوير المجسم!
+   - **الصيغة**:
+     { "type": "callout3d", "target": [x, y, z], "at": [lx, ly, lz], "text": "رايبوسومات", "color": "purple" }
+     (يمكن أيضاً كتابة target كمعرّف نقطة من points3d، أو استخدام "offset": [dx, dy, dz] بدلاً من "at").
+   - **خدعة ذكية لأسئلة الاختبار**:
+     • لأسئلة التعرّف على الأجزاء («ما اسم التركيب المشار إليه بالرقم (1)؟»): ضع "text": "1" و "text": "2" ... في callout3d حتى لا تحرق الإجابة على الطالب!
+     • ولتصميم بطاقات مراجعة/شرح تفاعلية (في explanationFigure أو أسئلة الفهم العام): اكتب الأسماء الكاملة (مثل "هديبات"، "بلازميد"، "جدار خلوي"، "غشاء بلازمي"، "محفظة الفيروس"، "المادة الوراثية") وضع "showCallouts": true (فيستطيع الطالب الضغط على زر «تسميات» لإخفائها ومراجعة نفسه!).
+
+4) **أمثلة JSON أحيائية كاملة وجاهزة (انسخ بنيتها وعدّل حسب السؤال!)**:
+   - **مثال أحيائي 1: خلية بكتيرية (بدائية النوى) كاملة مع 3 طبقات وهديبات وأسواط وكروموسوم وبلازميدات ورايبوسومات وتسميات**:
+{
+  "mode": "3d",
+  "title": "تركيب الخلية البكتيرية (بدائية النوى)",
+  "view3d": { "yawDeg": -30, "pitchDeg": 22, "showFloorGrid": false, "showShadow": true, "showCallouts": true, "zoom": 0.96 },
+  "solids3d": [
+    {
+      "type": "capsule",
+      "origin": [0, 0, 0],
+      "radius": 1.55,
+      "length": 4.5,
+      "cutaway": "front",
+      "stroke": "brown",
+      "innerColor": "beige",
+      "layers": [
+        { "thickness": 0.22, "color": "yellow", "opacity": 0.95 },
+        { "thickness": 0.16, "color": "brown", "opacity": 0.98 },
+        { "thickness": 0.11, "color": "olive", "opacity": 0.98 }
+      ],
+      "pili": { "count": 44, "length": 0.6, "color": "brown" },
+      "flagella": { "count": 3, "length": 3.1, "amplitude": 0.42, "turns": 2.1, "color": "olive", "end": "right" }
+    },
+    {
+      "type": "tube3d",
+      "origin": [-0.55, 0, 1.55],
+      "tubeRadius": 0.11,
+      "color": "blue",
+      "path": [
+        [-1.4, -0.25, 0.25], [-0.9, -0.55, 0.55], [-0.35, -0.2, 0.1], [0.1, -0.6, 0.45],
+        [0.65, -0.25, 0.15], [0.35, 0.25, -0.25], [-0.2, 0.1, 0.45], [-0.75, 0.35, 0.05]
+      ]
+    },
+    { "type": "torus", "origin": [1.55, -0.35, 1.15], "rotation": [65, 22, 0], "radius": 0.38, "tubeRadius": 0.07, "color": "orange", "stroke": "brown" },
+    { "type": "cluster", "origin": [0, -0.2, 1.55], "count": 24, "itemRadius": 0.09, "spread": [2.2, 0.6, 0.6], "color": "purple", "seed": 19 }
+  ],
+  "elements3d": [
+    { "type": "callout3d", "target": [-3.4, -0.6, 2.55], "at": [-4.5, -0.6, 3.6], "text": "هديبات", "color": "brown" },
+    { "type": "callout3d", "target": [-0.85, -0.45, 2.0], "at": [-1.7, -0.6, 4.15], "text": "رايبوسومات", "color": "purple" },
+    { "type": "callout3d", "target": [0.15, -0.45, 1.9], "at": [0.3, -0.6, 4.2], "text": "كروموسوم", "color": "blue" },
+    { "type": "callout3d", "target": [1.45, -0.75, 2.65], "at": [2.6, -0.7, 3.95], "text": "محفظة", "color": "orange" },
+    { "type": "callout3d", "target": [1.9, -0.95, 2.18], "at": [3.65, -0.7, 3.15], "text": "جدار خلوي", "color": "brown" },
+    { "type": "callout3d", "target": [1.75, -0.82, 1.75], "at": [4.0, -0.7, 2.2], "text": "غشاء بلازمي", "color": "olive" },
+    { "type": "callout3d", "target": [-1.5, -0.55, 1.15], "at": [-3.8, -0.7, 0.2], "text": "سيتوبلازم", "color": "teal" },
+    { "type": "callout3d", "target": [1.55, -0.45, 1.1], "at": [1.4, -0.7, -0.45], "text": "بلازميد", "color": "orange" },
+    { "type": "callout3d", "target": [4.75, 0.0, 1.55], "at": [4.85, -0.5, -0.2], "text": "أسواط", "color": "olive" }
+  ]
+}
+   - **مثال أحيائي 2: فيروس الأنفلونزا (كرة مقطوعة بغلاف + محفظة + أشواك + مادة وراثية حلزونية)**:
+{
+  "mode": "3d",
+  "title": "فيروس الأنفلونزا (مقطع عرضي)",
+  "view3d": { "yawDeg": -34, "pitchDeg": 18, "showFloorGrid": false, "showShadow": true, "showCallouts": true },
+  "solids3d": [
+    {
+      "type": "cutaway_sphere",
+      "origin": [0, 0, 0],
+      "radius": 2.35,
+      "cutaway": "front",
+      "stroke": "brown",
+      "innerColor": "teal",
+      "layers": [
+        { "thickness": 0.24, "color": "coral" },
+        { "thickness": 0.26, "color": "green" }
+      ],
+      "spikes": { "count": 32, "length": 0.72, "color": "olive", "headColor": "yellow", "headRadius": 0.16 }
+    },
+    { "type": "helix", "origin": [0, -0.35, 0.85], "radius": 0.55, "height": 2.8, "tubeRadius": 0.13, "turns": 4.5, "doubleHelix": true, "color": "blue", "secondaryColor": "cyan", "rungColor": "navy" }
+  ],
+  "elements3d": [
+    { "type": "callout3d", "target": [-1.85, -1.65, 3.85], "at": [-3.4, -1.2, 4.65], "text": "شوكة", "color": "olive" },
+    { "type": "callout3d", "target": [-0.2, -0.45, 3.3], "at": [2.25, -0.8, 4.75], "text": "المادة الوراثية", "color": "blue" },
+    { "type": "callout3d", "target": [0.65, -1.9, 2.05], "at": [3.35, -1.2, 2.45], "text": "محفظة الفيروس", "color": "green" },
+    { "type": "callout3d", "target": [1.55, -1.65, 0.95], "at": [3.05, -1.2, 0.25], "text": "غلاف", "color": "coral" }
+  ]
+}
+   - **مثال أحيائي 3: فيروس تبرقش أوراق نبات التبغ (محفظة حلزونية + RNA)**:
+{
+  "mode": "3d",
+  "title": "فيروس تبرقش أوراق نبات التبغ",
+  "view3d": { "yawDeg": -34, "pitchDeg": 18, "showFloorGrid": false, "showShadow": true, "showCallouts": true },
+  "solids3d": [
+    { "type": "capsid_helix", "origin": [0, 0, 0], "radius": 1.5, "height": 4.5, "rows": 10, "subunitsPerTurn": 12, "color": "green", "secondaryColor": "blue", "showAxis": true }
+  ],
+  "elements3d": [
+    { "type": "callout3d", "target": [0.45, -0.25, 5.2], "at": [2.75, -0.6, 5.55], "text": "المادة الوراثية", "color": "blue" },
+    { "type": "callout3d", "target": [1.65, -0.6, 2.2], "at": [3.2, -0.6, 2.25], "text": "محفظة الفيروس", "color": "green" }
+  ]
+}
+   - **مثال أحيائي 4: دودة مفلطحة (البلاناريا) باستخدام ribbon3d + tube3d + cluster**:
+{
+  "mode": "3d",
+  "title": "تركيب الدودة المفلطحة (البلاناريا)",
+  "view3d": { "yawDeg": -14, "pitchDeg": 42, "showFloorGrid": false, "showShadow": true, "showCallouts": true },
+  "solids3d": [
+    {
+      "type": "ribbon3d", "origin": [0, 0, 0.3], "cutaway": "front", "color": "orange", "innerColor": "beige", "stroke": "brown", "thickness": 0.48,
+      "path": [[-3.6, 0.35, 0.1], [-2.2, 0.1, 0.06], [-0.5, -0.18, 0.03], [1.4, -0.08, 0.05], [3.1, 0.15, 0.08], [3.7, 0.1, 0.1]],
+      "widths": [0.35, 1.35, 1.85, 1.6, 1.45, 0.65]
+    },
+    { "type": "cluster", "color": "ink", "itemRadius": 0.16, "centers": [[2.95, 0.45, 0.6], [2.95, -0.15, 0.6]] },
+    { "type": "tube3d", "color": "brown", "tubeRadius": 0.15, "path": [[2.55, 0.12, 0.58], [0.25, -0.18, 0.58], [-2.1, 0.45, 0.58]] },
+    { "type": "tube3d", "color": "coral", "tubeRadius": 0.22, "path": [[0.45, -0.25, 0.58], [0.75, -1.85, 0.42]] },
+    { "type": "tube3d", "color": "teal", "tubeRadius": 0.08, "path": [[2.5, 0.42, 0.59], [-0.6, 0.25, 0.59], [-3.1, 0.42, 0.59]] }
+  ],
+  "elements3d": [
+    { "type": "callout3d", "target": [2.95, 0.45, 0.68], "at": [3.85, 1.35, 1.65], "text": "بقعة عينية", "color": "ink" },
+    { "type": "callout3d", "target": [1.3, -0.05, 0.64], "at": [0.65, 1.65, 1.7], "text": "تجويف هضمي", "color": "brown" },
+    { "type": "callout3d", "target": [0.68, -1.75, 0.45], "at": [1.65, -2.35, 0.85], "text": "بلعوم / فم", "color": "coral" }
+  ]
+}
+   - **قاعدة ذهبية للأشكال الأحيائية 3D**:
+     • اجعل "showFloorGrid": false دائماً للرسوم الأحيائية لتبدو نظيفة كرسوم الكتاب المدرسي!
+     • ضع كل "at" للتسميات التشريحية **خارج جسم المجسم** في اتجاهات موزعة (أعلى يسار، أعلى يمين، أسفل يسار، أسفل يمين) حتى لا تتقاطع خطوط الإشارة أبداً.
+
+================================================================
 سادساً: الرسوم البيانية ("chart" و "explanationChart")
 ================================================================
 "chart": {
@@ -588,7 +745,7 @@ const PROMPT_TAIL = String.raw`=================================================
    - laws: مصفوفة نصوص اختيارية غير محدودة العدد، كل قانون يُقص إلى 400 حرف.
    - dataTable: حتى 24 صفاً × 10 أعمدة × 240 حرفاً للخلية؛ title 140 حرفاً، legend 200 حرف، caption 240 حرفاً. عند variant: "stemLeaf" يلوّن البرنامج عمود الساق (stemColIndex) ويموضع الأوراق ملاصقةً للساق مع فرض اتجاه dir="ltr" على سلاسل الأرقام فقط حتى تبقى مرتبةً من اليسار لليمين كما في المناهج.
    - table: حتى 12 صفاً × 8 أعمدة، ويُشترط وجود خلية "isBlank": true واحدة على الأقل لها "expectedAnswer" غير فارغ.
-   - figure و explanationFigure: يدعم 2D (حتى 1000 نقطة و1000 عنصر دون تحذير 40 نقطة القديم) و3D عبر "mode": "3d" (حتى 40 مجسماً في solids3d و500 نقطة في points3d و500 عنصر في elements3d و400 رأس/وجه في polyhedron).
+   - figure و explanationFigure: يدعم 2D (حتى 1000 نقطة و1000 عنصر دون تحذير 40 نقطة القديم) و3D عبر "mode": "3d" (حتى 60 مجسماً هندسياً أو عضوياً/أحيائياً في solids3d و500 نقطة في points3d و500 عنصر في elements3d شاملاً callout3d، و500 رأس/وجه في polyhedron).
    - explanation: حتى 4000 حرف، مع explanationTable (حتى 10×8)، explanationComparison، explanationChart، explanationFigure.
 4) **اختبارات التقوية المتفرعة (subQuizzes) والربط الهرمي**:
    - عند وجود مصفوفة "subQuizzes": [ { title, ruleTitle, drillStyle, questions }, ... ]، ينشئ البرنامج الاختبار الأساسي أولاً ثم يحفظ كل عنصر في subQuizzes كاختبار تقوية مرتبط به تلقائياً (quizKind: "drill" و parentQuizId = معرف الاختبار الأساسي)، فتظهر اختبارات التقوية قابلة للطيّ والفتح مباشرة تحت الاختبار الأساسي!

@@ -130,6 +130,8 @@ import { AchievementCelebrationToast } from './components/AchievementCelebration
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { DuoOwlEmblem, playDuoSound } from './components/DuoIcons';
 import { DuoLoading } from './components/DuoLoading';
+import { PublicSharedQuizPage } from './components/PublicSharedQuizPage';
+import { isValidShareId } from './sharedPublicQuizzes';
 import { MathText } from './mathText';
 import {
   initPWA,
@@ -278,7 +280,29 @@ function getCandidateSavedRoom(uid: string): string | null {
   }
 }
 
+function getInitialShareId(): string | null {
+  try {
+    const raw = new URLSearchParams(window.location.search).get('share');
+    const trimmed = raw?.trim() || '';
+    return isValidShareId(trimmed) ? trimmed : null;
+  } catch {
+    return null;
+  }
+}
+
 export default function App() {
+  const [activeShareId, setActiveShareId] = useState<string | null>(() => getInitialShareId());
+  const clearShareParam = useCallback(() => {
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('share');
+      window.history.replaceState({}, '', url.toString());
+    } catch {
+      // Ignore history API issues
+    }
+    setActiveShareId(null);
+  }, []);
+
   const [authReady, setAuthReady] = useState(false);
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
@@ -1910,6 +1934,17 @@ export default function App() {
       myRole: room.supervisorId === profile.uid ? 'supervisor' : 'student',
     });
   }, [room, participants, profile?.uid]);
+
+  if (activeShareId) {
+    return (
+      <AppErrorBoundary resetKey={activeShareId} onResetToHome={clearShareParam}>
+        <PublicSharedQuizPage
+          shareId={activeShareId}
+          onExitToApp={firebaseUser && profile ? clearShareParam : undefined}
+        />
+      </AppErrorBoundary>
+    );
+  }
 
   if (justConsolidatedFrom) {
     return (

@@ -1113,6 +1113,85 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "chatId", "senderId", "senderName", "recipientId", "title", "questions", "questionCount", "createdAtMs", "createdAt"]
+    },
+    "PublicSharedQuiz": {
+      "title": "PublicSharedQuiz",
+      "description": "Publicly shareable quiz snapshot accessible via unguessable share link without login, with aggregate view/start/score counters",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "sourceQuizId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "questions": { "type": "array" },
+        "questionCount": { "type": "integer" },
+        "isActive": { "type": "boolean" },
+        "viewsCount": { "type": "integer" },
+        "startedCount": { "type": "integer" },
+        "submissionsCount": { "type": "integer" },
+        "totalScoreSum": { "type": "integer" },
+        "totalQuestionsAnsweredSum": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "ownerName",
+        "sourceQuizId",
+        "title",
+        "questions",
+        "questionCount",
+        "isActive",
+        "viewsCount",
+        "startedCount",
+        "submissionsCount",
+        "totalScoreSum",
+        "totalQuestionsAnsweredSum",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PublicSharedSubmission": {
+      "title": "PublicSharedSubmission",
+      "description": "Compact quiz attempt submitted by a guest without login, readable only by the quiz creator",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "shareId": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "participantName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "chosenCount": { "type": "integer" },
+        "total": { "type": "integer" },
+        "score": { "type": "integer" },
+        "percentage": { "type": "integer" },
+        "correctCount": { "type": "integer" },
+        "wrongCount": { "type": "integer" },
+        "skippedCount": { "type": "integer" },
+        "durationSec": { "type": "integer" },
+        "questionIds": { "type": "array" },
+        "answers": { "type": "array" },
+        "tableAnswers": { "type": "object" },
+        "finishedAt": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "shareId",
+        "participantName",
+        "chosenCount",
+        "total",
+        "score",
+        "percentage",
+        "correctCount",
+        "wrongCount",
+        "skippedCount",
+        "durationSec",
+        "questionIds",
+        "answers",
+        "finishedAt",
+        "createdAt"
+      ]
     }
   },
   "firestore": {
@@ -1143,6 +1222,14 @@
     "/sharedFriendQuizzes/{sharedId}": {
       "schema": { "$ref": "#/entities/SharedFriendQuiz" },
       "description": "Full quiz payloads shared between friends"
+    },
+    "/publicSharedQuizzes/{shareId}": {
+      "schema": { "$ref": "#/entities/PublicSharedQuiz" },
+      "description": "Publicly shareable quizzes accessible by link without login"
+    },
+    "/publicSharedQuizzes/{shareId}/submissions/{submissionId}": {
+      "schema": { "$ref": "#/entities/PublicSharedSubmission" },
+      "description": "Guest submissions for a publicly shared quiz, readable only by its creator"
     },
     "/users/{userId}/private/{docId}": {
       "schema": { "$ref": "#/entities/UserProfile" },

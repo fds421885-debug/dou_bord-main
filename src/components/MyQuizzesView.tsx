@@ -24,6 +24,7 @@ import {
   Lock,
   Pencil,
   Play,
+  Share2,
   Sparkles,
   Star,
   Trash2,
@@ -36,6 +37,7 @@ import type {
   ExamQuestion,
   ExamSettings,
   MyQuiz,
+  PublicSharedQuizDoc,
   QuizAttempt,
   QuizQuestion,
   StarredQuestion,
@@ -98,7 +100,9 @@ import { MathText } from '../mathText';
 import { QuizEditor } from './QuizEditor';
 import { DuoLoading } from './DuoLoading';
 import { MyQuizStatsView } from './MyQuizStatsView';
+import { ShareQuizModal } from './ShareQuizModal';
 import { SmartAssistantView } from './SmartAssistantView';
+import { subscribeMyPublicSharedQuizzes } from '../sharedPublicQuizzes';
 import {
   applySectionAttemptResultToState,
   loadLocalCoachState,
@@ -175,6 +179,13 @@ export const MyQuizzesView: React.FC<Props> = ({ profile }) => {
     | { kind: 'starred'; lawsCount: number }
     | null
   >(null);
+  const [sharedQuizzes, setSharedQuizzes] = useState<PublicSharedQuizDoc[]>([]);
+  const [shareModalTarget, setShareModalTarget] = useState<{
+    quiz: MyQuiz | null;
+    existingShare: PublicSharedQuizDoc | null;
+    initialTab?: 'link' | 'results';
+  } | null>(null);
+  const [showSharedPanel, setShowSharedPanel] = useState(false);
 
   const reloadMetaOverrides = async () => {
     const map = await loadMyQuizMetaOverrides(profile.uid);
@@ -308,14 +319,28 @@ export const MyQuizzesView: React.FC<Props> = ({ profile }) => {
     const unsubStarred = subscribeStarredQuestions(profile.uid, (items) => {
       if (alive) setStarredItems(Array.isArray(items) ? items : []);
     });
+    const unsubShared = subscribeMyPublicSharedQuizzes(profile.uid, (items) => {
+      if (alive) setSharedQuizzes(Array.isArray(items) ? items : []);
+    });
     return () => {
       alive = false;
       unsub();
       unsubAttempts();
       unsubStarred();
+      unsubShared();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profile.uid]);
+
+  const sharedByQuizId = useMemo(() => {
+    const map: Record<string, PublicSharedQuizDoc> = {};
+    for (const s of sharedQuizzes) {
+      if (s.sourceQuizId && !map[s.sourceQuizId]) {
+        map[s.sourceQuizId] = s;
+      }
+    }
+    return map;
+  }, [sharedQuizzes]);
 
   const mergedQuizzes = useMemo<MyQuiz[]>(() => {
     return (Array.isArray(quizzes) ? quizzes : [])
@@ -815,9 +840,42 @@ export const MyQuizzesView: React.FC<Props> = ({ profile }) => {
     );
   }
 
+  const openShareModalForQuiz = (quiz: MyQuiz, initialTab: 'link' | 'results' = 'link') => {
+    setShareModalTarget({
+      quiz,
+      existingShare: sharedByQuizId[quiz.id] ?? null,
+      initialTab,
+    });
+  };
+
+  const shareModalNode = shareModalTarget ? (
+    <ShareQuizModal
+      profile={profile}
+      sourceQuiz={shareModalTarget.quiz}
+      existingShare={
+        shareModalTarget.existingShare
+          ? sharedQuizzes.find((s) => s.id === shareModalTarget.existingShare?.id) ??
+            shareModalTarget.existingShare
+          : shareModalTarget.quiz
+          ? sharedByQuizId[shareModalTarget.quiz.id] ?? null
+          : null
+      }
+      initialTab={shareModalTarget.initialTab}
+      onClose={() => setShareModalTarget(null)}
+      onShareCreated={(created) => {
+        setSharedQuizzes((prev) => [created, ...prev.filter((x) => x.id !== created.id)]);
+      }}
+      onShareDeleted={(deletedId) => {
+        setSharedQuizzes((prev) => prev.filter((x) => x.id !== deletedId));
+        setNotice('تم حذف رابط المشاركة وجميع نتائجه.');
+      }}
+    />
+  ) : null;
+
   /* ---------------- عرض اختبار ---------------- */
   if (mode.kind === 'view') {
     const q = mergedQuizzes.find((x) => x.id === mode.quiz.id) ?? mode.quiz;
+    const viewShare = sharedByQuizId[q.id];
     return (
       <div className="max-w-3xl mx-auto w-full flex flex-col gap-4">
         <button type="button" onClick={() => setMode({ kind: 'list' })} className="self-start flex items-center gap-1 text-xs font-black text-[#777777] cursor-pointer">
@@ -882,7 +940,16 @@ export const MyQuizzesView: React.FC<Props> = ({ profile }) => {
           >
             <FileJson className="w-4 h-4" /> تعديل JSON
           </button>
+          <button
+            type="button"
+            onClick={() => openShareModalForQuiz(q, viewShare && viewShare.submissionsCount > 0 ? 'results' : 'link')}
+            className="duo-btn flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-[#58CC02] border-2 border-[#46A302] border-b-4 text-white text-sm font-black cursor-pointer whitespace-nowrap shrink-0"
+          >
+            <Share2 className="w-4 h-4" />
+            <span>{viewShare ? `المشاركة والنتائج (${viewShare.submissionsCount})` : 'مشاركة برابط'}</span>
+          </button>
         </div>
+        {shareModalNode}
       </div>
     );
   }
@@ -1382,6 +1449,104 @@ export const MyQuizzesView: React.FC<Props> = ({ profile }) => {
         </button>
       </div>
 
+      {sharedQuizzes.length > 0 && (
+        <div className="rounded-3xl border-2 border-[#1CB0F6]/50 bg-[#F2FAFF] p-3 flex flex-col gap-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs sm:text-sm font-black text-[#0A84C1]">
+              <Share2 className="w-4 h-4 shrink-0" />
+              <span>الاختبارات المشاركة بروابط عامة ({sharedQuizzes.length})</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowSharedPanel((v) => !v)}
+              className="px-3 py-1 rounded-xl bg-white border-2 border-[#1CB0F6]/40 text-[#0A84C1] text-xs font-black flex items-center gap-1 cursor-pointer"
+            >
+              {showSharedPanel ? (
+                <>
+                  إخفاء <ChevronUp className="w-3.5 h-3.5" />
+                </>
+              ) : (
+                <>
+                  عرض الروابط والنتائج <ChevronDown className="w-3.5 h-3.5" />
+                </>
+              )}
+            </button>
+          </div>
+
+          {showSharedPanel && (
+            <div className="flex flex-col gap-2">
+              {sharedQuizzes.map((sh) => {
+                const src = mergedQuizzes.find((mq) => mq.id === sh.sourceQuizId) ?? null;
+                const avgPct =
+                  sh.totalQuestionsAnsweredSum > 0
+                    ? Math.round((sh.totalScoreSum / sh.totalQuestionsAnsweredSum) * 100)
+                    : 0;
+                return (
+                  <div
+                    key={sh.id}
+                    className="rounded-2xl border-2 border-[#E5E5E5] bg-white px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <MathText
+                          text={sh.title}
+                          inline
+                          className="text-xs sm:text-sm font-black text-[#3C3C3C] truncate"
+                        />
+                        {!sh.isActive && (
+                          <span className="px-2 py-0.5 rounded-lg bg-[#FFF4CC] text-[#8A6500] text-[10px] font-black">
+                            متوقف
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[11px] font-bold text-[#777777] flex flex-wrap items-center gap-x-2">
+                        <span>دخلوا: <span className="font-latin text-[#3C3C3C]">{sh.viewsCount}</span></span>
+                        <span>·</span>
+                        <span>أكملوا: <span className="font-latin text-[#46A302]">{sh.submissionsCount}</span></span>
+                        {sh.submissionsCount > 0 && (
+                          <>
+                            <span>·</span>
+                            <span>المتوسط: <span className="font-latin text-[#8938D6]">{avgPct}%</span></span>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setShareModalTarget({
+                            quiz: src,
+                            existingShare: sh,
+                            initialTab: 'results',
+                          })
+                        }
+                        className="px-3 py-1.5 rounded-xl bg-[#F5ECFF] border-2 border-[#A560E8] text-[#8938D6] text-xs font-black cursor-pointer"
+                      >
+                        النتائج ({sh.submissionsCount})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setShareModalTarget({
+                            quiz: src,
+                            existingShare: sh,
+                            initialTab: 'link',
+                          })
+                        }
+                        className="px-3 py-1.5 rounded-xl bg-[#E8F8FF] border-2 border-[#1CB0F6] text-[#0A84C1] text-xs font-black cursor-pointer"
+                      >
+                        الرابط
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
       {session && Array.isArray(session.questions) && session.questions.length > 0 && (
         <div className="rounded-2xl border-2 border-[#A560E8] bg-[#F5ECFF] p-3 flex flex-wrap items-center justify-between gap-2">
           <span className="text-xs font-extrabold text-[#5C1A99]">
@@ -1650,6 +1815,22 @@ export const MyQuizzesView: React.FC<Props> = ({ profile }) => {
                     </button>
                     <button
                       type="button"
+                      onClick={() => openShareModalForQuiz(q, sharedByQuizId[q.id]?.submissionsCount ? 'results' : 'link')}
+                      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border-2 text-xs font-black cursor-pointer whitespace-nowrap shrink-0 ${
+                        sharedByQuizId[q.id]
+                          ? 'bg-[#E8F8FF] border-[#1CB0F6] text-[#0A84C1]'
+                          : 'bg-white border-[#1CB0F6]/60 text-[#0A84C1] hover:bg-[#E8F8FF]'
+                      }`}
+                    >
+                      <Share2 className="w-3.5 h-3.5" />
+                      <span>
+                        {sharedByQuizId[q.id]
+                          ? `مشارك (${sharedByQuizId[q.id].submissionsCount})`
+                          : 'مشاركة'}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => exportQuiz(q, children)}
                       className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border-2 border-[#E5E5E5] text-xs font-black text-[#3C3C3C] cursor-pointer"
                       title={
@@ -1814,6 +1995,18 @@ export const MyQuizzesView: React.FC<Props> = ({ profile }) => {
                             </button>
                             <button
                               type="button"
+                              onClick={() => openShareModalForQuiz(child, sharedByQuizId[child.id]?.submissionsCount ? 'results' : 'link')}
+                              className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#E8F8FF] border border-[#1CB0F6] text-[11px] font-black text-[#0A84C1] cursor-pointer whitespace-nowrap shrink-0"
+                            >
+                              <Share2 className="w-3.5 h-3.5" />
+                              <span>
+                                {sharedByQuizId[child.id]
+                                  ? `مشارك (${sharedByQuizId[child.id].submissionsCount})`
+                                  : 'مشاركة'}
+                              </span>
+                            </button>
+                            <button
+                              type="button"
                               onClick={() => exportQuiz(child)}
                               className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white border border-[#E5E5E5] text-[11px] font-black text-[#3C3C3C] cursor-pointer"
                             >
@@ -1941,6 +2134,18 @@ export const MyQuizzesView: React.FC<Props> = ({ profile }) => {
                         className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F5ECFF] border-2 border-[#CE82FF] text-xs font-black text-[#7C3AED] hover:bg-[#EDE0FF] cursor-pointer whitespace-nowrap shrink-0"
                       >
                         <FileJson className="w-3.5 h-3.5" /> تعديل JSON
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openShareModalForQuiz(drill, sharedByQuizId[drill.id]?.submissionsCount ? 'results' : 'link')}
+                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#E8F8FF] border-2 border-[#1CB0F6] text-xs font-black text-[#0A84C1] cursor-pointer whitespace-nowrap shrink-0"
+                      >
+                        <Share2 className="w-3.5 h-3.5" />
+                        <span>
+                          {sharedByQuizId[drill.id]
+                            ? `مشارك (${sharedByQuizId[drill.id].submissionsCount})`
+                            : 'مشاركة'}
+                        </span>
                       </button>
                       <button
                         type="button"
@@ -2130,6 +2335,8 @@ export const MyQuizzesView: React.FC<Props> = ({ profile }) => {
           </div>
         </div>
       )}
+
+      {shareModalNode}
     </div>
   );
 };

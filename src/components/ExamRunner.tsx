@@ -36,6 +36,7 @@ interface Props {
     tableAnswers?: Record<string, Record<string, string>>
   ) => void;
   onExit: () => void;
+  guestMode?: boolean;
 }
 
 export const ExamRunner: React.FC<Props> = ({
@@ -45,6 +46,7 @@ export const ExamRunner: React.FC<Props> = ({
   initial,
   onFinish,
   onExit,
+  guestMode = false,
 }) => {
   const n = questions.length;
   const timing = settings.timing;
@@ -75,10 +77,11 @@ export const ExamRunner: React.FC<Props> = ({
   const doneRef = useRef(false);
 
   useEffect(() => {
+    if (guestMode || !ownerId) return;
     return subscribeStarredQuestions(ownerId, (items) => {
       setStarredIds(new Set(items.map((x) => x.id)));
     });
-  }, [ownerId]);
+  }, [ownerId, guestMode]);
 
   useEffect(() => {
     if (!confirm) return;
@@ -94,6 +97,7 @@ export const ExamRunner: React.FC<Props> = ({
 
   const persist = useCallback(
     (finished: boolean) => {
+      if (guestMode) return;
       void saveSessionSnapshot({
         key: 'exam_session',
         ownerId,
@@ -109,7 +113,7 @@ export const ExamRunner: React.FC<Props> = ({
       });
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [ownerId, settings, questions]
+    [ownerId, settings, questions, guestMode]
   );
 
   const finish = useCallback(() => {
@@ -273,24 +277,26 @@ export const ExamRunner: React.FC<Props> = ({
             {isTable ? 'جدول تفاعلي' : 'اختيار من متعدد'}
             {q.sourceTitle ? ` · ${q.sourceTitle}` : ''}
           </span>
-          <button
-            type="button"
-            onClick={() => void handleToggleStar()}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border-2 text-xs font-black cursor-pointer transition-colors ${
-              isStarred
-                ? 'bg-[#FFF4CC] border-[#FFC800] text-[#9A6B00]'
-                : 'bg-white border-[#E5E5E5] text-[#777777] hover:border-[#FFC800] hover:text-[#9A6B00]'
-            }`}
-            title="إضافة أو إزالة من قسم الأسئلة المميزة في اختباراتي"
-          >
-            <Star
-              className={`w-4 h-4 ${isStarred ? 'fill-[#FFC800] text-[#E5A400]' : ''}`}
-            />
-            <span>{isStarred ? 'سؤال مميز ★' : 'تمييز السؤال'}</span>
-          </button>
+          {!guestMode && (
+            <button
+              type="button"
+              onClick={() => void handleToggleStar()}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border-2 text-xs font-black cursor-pointer transition-colors ${
+                isStarred
+                  ? 'bg-[#FFF4CC] border-[#FFC800] text-[#9A6B00]'
+                  : 'bg-white border-[#E5E5E5] text-[#777777] hover:border-[#FFC800] hover:text-[#9A6B00]'
+              }`}
+              title="إضافة أو إزالة من قسم الأسئلة المميزة في اختباراتي"
+            >
+              <Star
+                className={`w-4 h-4 ${isStarred ? 'fill-[#FFC800] text-[#E5A400]' : ''}`}
+              />
+              <span>{isStarred ? 'سؤال مميز ★' : 'تمييز السؤال'}</span>
+            </button>
+          )}
         </div>
 
-        {starNotice && (
+        {!guestMode && starNotice && (
           <div className="px-3 py-1.5 rounded-xl bg-[#FFF4CC] border border-[#FFC800] text-[11px] font-black text-[#9A6B00]">
             {starNotice}
           </div>
@@ -434,6 +440,8 @@ export const ExamRunner: React.FC<Props> = ({
                   ? answeredCount < n
                     ? `باقي ${n - answeredCount} سؤال بلا إجابة. سيتم احتساب نتيجتك الحالية وعرض التصحيح الكامل.`
                     : 'تمت الإجابة على جميع الأسئلة. سيتم إنهاء الاختبار وعرض النتيجة والتصحيح.'
+                  : guestMode
+                  ? 'هل تريد الخروج من الاختبار؟ ستفقد إجاباتك الحالية ولن تُرسل النتيجة.'
                   : 'سيُحفظ تقدمك على جهازك وتستطيع المتابعة لاحقاً من قسم اختباراتي.'}
               </p>
             </div>

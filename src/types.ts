@@ -943,4 +943,41 @@ export interface CoachStateDoc {
   updatedAt: number;
 }
 
+/* ===================== مشاركة الاختبارات العامة برابط بدون تسجيل دخول ===================== */
 
+export interface PublicSharedQuizDoc {
+  id: string;
+  ownerId: string;
+  ownerName: string;
+  sourceQuizId: string;
+  title: string;
+  questions: QuizQuestion[];
+  questionCount: number;
+  isActive: boolean;
+  viewsCount: number;
+  startedCount: number;
+  submissionsCount: number;
+  totalScoreSum: number;
+  totalQuestionsAnsweredSum: number;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface PublicSharedSubmissionDoc {
+  id: string;
+  shareId: string;
+  participantName: string;
+  chosenCount: number;
+  total: number;
+  score: number;
+  percentage: number;
+  correctCount: number;
+  wrongCount: number;
+  skippedCount: number;
+  durationSec: number;
+  questionIds: string[];
+  answers: number[];
+  tableAnswers?: Record<string, Record<string, string>>;
+  finishedAt: number;
+  createdAt?: unknown;
+}

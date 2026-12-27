@@ -653,6 +653,71 @@ service cloud.firestore {
         && data.updatedAt is int && data.updatedAt >= 0;
     }
 
+    function isValidPublicSharedQuiz(data) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'ownerName', 'sourceQuizId', 'title',
+          'questions', 'questionCount', 'isActive',
+          'viewsCount', 'startedCount', 'submissionsCount',
+          'totalScoreSum', 'totalQuestionsAnsweredSum',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'ownerName', 'sourceQuizId', 'title',
+          'questions', 'questionCount', 'isActive',
+          'viewsCount', 'startedCount', 'submissionsCount',
+          'totalScoreSum', 'totalQuestionsAnsweredSum',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 120
+        && isValidId(data.sourceQuizId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.questions is list && data.questions.size() >= 1 && data.questions.size() <= 10000
+        && data.questions[0] is map
+        && data.questionCount is int && data.questionCount >= 1 && data.questionCount <= 10000
+        && data.isActive is bool
+        && data.viewsCount is int && data.viewsCount >= 0 && data.viewsCount <= 100000000
+        && data.startedCount is int && data.startedCount >= 0 && data.startedCount <= 100000000
+        && data.submissionsCount is int && data.submissionsCount >= 0 && data.submissionsCount <= 100000000
+        && data.totalScoreSum is int && data.totalScoreSum >= 0 && data.totalScoreSum <= 1000000000
+        && data.totalQuestionsAnsweredSum is int && data.totalQuestionsAnsweredSum >= 0 && data.totalQuestionsAnsweredSum <= 1000000000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPublicSharedSubmission(data) {
+      return data.keys().hasAll([
+          'id', 'shareId', 'participantName', 'chosenCount', 'total',
+          'score', 'percentage', 'correctCount', 'wrongCount', 'skippedCount',
+          'durationSec', 'questionIds', 'answers', 'finishedAt', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'shareId', 'participantName', 'chosenCount', 'total',
+          'score', 'percentage', 'correctCount', 'wrongCount', 'skippedCount',
+          'durationSec', 'questionIds', 'answers', 'tableAnswers', 'finishedAt', 'createdAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.shareId)
+        && data.participantName is string && data.participantName.size() >= 1 && data.participantName.size() <= 80
+        && data.chosenCount is int && data.chosenCount >= 1 && data.chosenCount <= 10000
+        && data.total is int && data.total == data.chosenCount
+        && data.score is int && data.score >= 0 && data.score <= data.total
+        && data.percentage is int && data.percentage >= 0 && data.percentage <= 100
+        && data.correctCount is int && data.correctCount >= 0 && data.correctCount <= data.total
+        && data.wrongCount is int && data.wrongCount >= 0 && data.wrongCount <= data.total
+        && data.skippedCount is int && data.skippedCount >= 0 && data.skippedCount <= data.total
+        && data.correctCount + data.wrongCount + data.skippedCount == data.total
+        && data.durationSec is int && data.durationSec >= 0 && data.durationSec <= 172800
+        && data.questionIds is list && data.questionIds.size() == data.total
+        && data.questionIds[0] is string && data.questionIds[0].size() <= 128
+        && data.answers is list && data.answers.size() == data.total
+        && data.answers[0] is int
+        && (!('tableAnswers' in data) || data.tableAnswers is map)
+        && data.finishedAt is int && data.finishedAt > 0
+        && data.createdAt is timestamp;
+    }
+
     match /platform/{docId} {
       allow get: if isValidId(docId) && (docId == 'migration' || ((docId == 'registry' || docId == 'leaderboardMeta') && isVerified()));
       allow list: if false;
@@ -1530,6 +1595,82 @@ service cloud.firestore {
               );
           }
         }
+      }
+    }
+
+    match /publicSharedQuizzes/{shareId} {
+      // Any holder of the unguessable share link can open the quiz without logging in
+      allow get: if isValidId(shareId);
+      // Only the verified creator can list their own shared quiz links
+      allow list: if isVerified() && resource.data.ownerId == request.auth.uid;
+      allow create: if isValidId(shareId) && isVerified()
+        && isValidPublicSharedQuiz(incoming())
+        && incoming().id == shareId
+        && incoming().ownerId == request.auth.uid
+        && incoming().viewsCount == 0
+        && incoming().startedCount == 0
+        && incoming().submissionsCount == 0
+        && incoming().totalScoreSum == 0
+        && incoming().totalQuestionsAnsweredSum == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(shareId)
+        && isValidPublicSharedQuiz(incoming())
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().sourceQuizId == existing().sourceQuizId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Tier 1: Verified owner can sync quiz edits, rename, pause/resume, or recalculate counters
+          (isVerified() && existing().ownerId == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'ownerName', 'title', 'questions', 'questionCount', 'isActive',
+              'submissionsCount', 'totalScoreSum', 'totalQuestionsAnsweredSum', 'updatedAt'
+            ]))
+          // Tier 2a: Public visitor view counter (+1 only while active)
+          || (existing().isActive == true
+            && incoming().viewsCount == existing().viewsCount + 1
+            && incoming().diff(existing()).affectedKeys().hasOnly(['viewsCount', 'updatedAt']))
+          // Tier 2b: Public visitor start counter (+1 only while active)
+          || (existing().isActive == true
+            && incoming().startedCount == existing().startedCount + 1
+            && incoming().diff(existing()).affectedKeys().hasOnly(['startedCount', 'updatedAt']))
+          // Tier 2c: Public visitor submission aggregate counter increment (+1 only while active)
+          || (existing().isActive == true
+            && incoming().submissionsCount == existing().submissionsCount + 1
+            && incoming().totalScoreSum >= existing().totalScoreSum
+            && incoming().totalQuestionsAnsweredSum >= existing().totalQuestionsAnsweredSum
+            && (incoming().totalQuestionsAnsweredSum - existing().totalQuestionsAnsweredSum) >= 1
+            && (incoming().totalQuestionsAnsweredSum - existing().totalQuestionsAnsweredSum) <= existing().questionCount
+            && (incoming().totalScoreSum - existing().totalScoreSum) <= (incoming().totalQuestionsAnsweredSum - existing().totalQuestionsAnsweredSum)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'submissionsCount', 'totalScoreSum', 'totalQuestionsAnsweredSum', 'updatedAt'
+            ]))
+        );
+      allow delete: if isValidId(shareId) && isVerified() && existing().ownerId == request.auth.uid;
+
+      match /submissions/{submissionId} {
+        // Submissions are private to the quiz creator only
+        allow get: if isValidId(shareId) && isValidId(submissionId) && isVerified()
+          && get(/databases/$(database)/documents/publicSharedQuizzes/$(shareId)).data.ownerId == request.auth.uid;
+        allow list: if isValidId(shareId) && isVerified()
+          && get(/databases/$(database)/documents/publicSharedQuizzes/$(shareId)).data.ownerId == request.auth.uid;
+        // Anyone can submit once atomically with parent counter update while the quiz is active (no login required)
+        allow create: if isValidId(shareId) && isValidId(submissionId)
+          && isValidPublicSharedSubmission(incoming())
+          && incoming().id == submissionId
+          && incoming().shareId == shareId
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/publicSharedQuizzes/$(shareId))
+          && get(/databases/$(database)/documents/publicSharedQuizzes/$(shareId)).data.isActive == true
+          && incoming().total <= get(/databases/$(database)/documents/publicSharedQuizzes/$(shareId)).data.questionCount
+          && getAfter(/databases/$(database)/documents/publicSharedQuizzes/$(shareId)).data.submissionsCount == get(/databases/$(database)/documents/publicSharedQuizzes/$(shareId)).data.submissionsCount + 1
+          && getAfter(/databases/$(database)/documents/publicSharedQuizzes/$(shareId)).data.totalScoreSum == get(/databases/$(database)/documents/publicSharedQuizzes/$(shareId)).data.totalScoreSum + incoming().score
+          && getAfter(/databases/$(database)/documents/publicSharedQuizzes/$(shareId)).data.totalQuestionsAnsweredSum == get(/databases/$(database)/documents/publicSharedQuizzes/$(shareId)).data.totalQuestionsAnsweredSum + incoming().total;
+        allow update: if false;
+        allow delete: if isValidId(shareId) && isValidId(submissionId) && isVerified()
+          && get(/databases/$(database)/documents/publicSharedQuizzes/$(shareId)).data.ownerId == request.auth.uid;
       }
     }
   }

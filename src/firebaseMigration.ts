@@ -123,6 +123,7 @@ export const RULES_UPDATE_CHANGES_AR: string[] = [
   'دعم لوحة الشرف العالمية وتصفيرها من المبرمج (leaderboardUsers, platform/leaderboardMeta).',
   'دعم طلبات الصداقة وقائمة الأصدقاء والمحادثات الفورية وإرسال الاختبارات بين الأصدقاء (friendRequests, friendships, directChats, sharedFriendQuizzes) مع إصلاح فتح وإرسال المحادثات.',
   'دعم «الأسئلة المميزة ⭐» و«اختبارات التقوية» وحقول القوانين والجداول التفاعلية.',
+  'دعم مشاركة الاختبارات العامة برابط مباشر بدون تسجيل دخول وعرض نتائج المشاركين والإحصائيات للمُنشئ (publicSharedQuizzes).',
 ];
 
 export const RULES_UPDATE_STEPS_AR: string[] = [

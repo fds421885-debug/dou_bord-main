@@ -8,8 +8,8 @@ import type {
 import { toNumber } from './quizChart';
 
 export const FIGURE_LIMITS = {
-  maxPoints: 40,
-  maxElements: 40,
+  maxPoints: 1000,
+  maxElements: 1000,
   title: 100,
   caption: 160,
   label: 40,
@@ -184,7 +184,7 @@ export function parseFigure(input: unknown): { figure: QuizFigure | null; warnin
     return cand;
   };
 
-  for (let i = 0; i < rawPoints.length && points.length < FIGURE_LIMITS.maxPoints; i++) {
+  for (let i = 0; i < rawPoints.length; i++) {
     const item = rawPoints[i];
     if (!item || typeof item !== 'object') continue;
     const po = item as Record<string, unknown>;
@@ -213,10 +213,6 @@ export function parseFigure(input: unknown): { figure: QuizFigure | null; warnin
     points.push(pt);
   }
 
-  if (Array.isArray(o.points) && o.points.length > FIGURE_LIMITS.maxPoints) {
-    warnings.push(`عدد نقاط الشكل يتجاوز ${FIGURE_LIMITS.maxPoints} نقطة، تم أخذ أولها فقط.`);
-  }
-
   const resolvePointRef = (ref: unknown, fallbackCoords?: unknown): string => {
     const id = cleanId(ref);
     if (id && usedIds.has(id)) return id;
@@ -241,7 +237,7 @@ export function parseFigure(input: unknown): { figure: QuizFigure | null; warnin
 
   const elements: FigureElement[] = [];
 
-  for (let i = 0; i < rawElements.length && elements.length < FIGURE_LIMITS.maxElements; i++) {
+  for (let i = 0; i < rawElements.length; i++) {
     const elRaw = rawElements[i];
     if (!elRaw || typeof elRaw !== 'object') continue;
     const eo = elRaw as Record<string, unknown>;

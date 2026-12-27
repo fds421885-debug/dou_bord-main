@@ -293,10 +293,158 @@ export type FigureElement =
       color?: FigureColor;
     };
 
-/** شكل هندسي قابل للرسم متجهياً بدقة داخل الأسئلة والشرح */
+export type Vec3 = [number, number, number];
+
+export type Figure3DSolidType =
+  | 'cube'
+  | 'box'
+  | 'cylinder'
+  | 'cone'
+  | 'frustum'
+  | 'sphere'
+  | 'hemisphere'
+  | 'pyramid'
+  | 'prism'
+  | 'tetrahedron'
+  | 'octahedron'
+  | 'torus'
+  | 'plane'
+  | 'polyhedron';
+
+export interface Figure3DDimensionLabels {
+  side?: string;
+  width?: string;
+  depth?: string;
+  height?: string;
+  radius?: string;
+  topRadius?: string;
+  bottomRadius?: string;
+  slant?: string;
+  base?: string;
+  diagonal?: string;
+  tubeRadius?: string;
+}
+
+export interface Figure3DSolid {
+  id?: string;
+  type: Figure3DSolidType;
+  /** مركز قاعدة المجسم أو مركز الكرة/الطوق بنظام (س، ص، ع) حيث ع للأعلى */
+  origin?: Vec3;
+  /** دوران بالدرجات حول محاور س، ص، ع */
+  rotation?: Vec3;
+  color?: FigureColor;
+  stroke?: FigureColor;
+  opacity?: number;
+  label?: string;
+  /** خصائص الأبعاد (حسب نوع المجسم) */
+  side?: number;
+  width?: number;
+  depth?: number;
+  height?: number;
+  radius?: number;
+  topRadius?: number;
+  bottomRadius?: number;
+  tubeRadius?: number;
+  /** عدد أضلاع القاعدة للهرم والمنشور (3، 4، 5، 6، ...) */
+  sides?: number;
+  inverted?: boolean;
+  openTop?: boolean;
+  /** خطوط وأقواس مساعدة اختيارية */
+  showHidden?: boolean;
+  showAxis?: boolean;
+  showRadius?: boolean;
+  showSlant?: boolean;
+  showDiagonals?: boolean;
+  showEquator?: boolean;
+  showMeridian?: boolean;
+  showCenter?: boolean;
+  dimensionLabels?: Figure3DDimensionLabels;
+  /** للمجسم المخصص polyhedron */
+  vertices?: Vec3[];
+  faces?: number[][];
+  edges?: [number, number][];
+}
+
+export interface Figure3DPoint {
+  id: string;
+  x: number;
+  y: number;
+  z: number;
+  label?: string;
+  dot?: boolean;
+  color?: FigureColor;
+}
+
+export type Figure3DElement =
+  | {
+      type: 'segment3d';
+      from: string;
+      to: string;
+      stroke?: FigureColor;
+      dashed?: boolean;
+      width?: number;
+      label?: string;
+      arrow?: boolean;
+    }
+  | {
+      type: 'polygon3d';
+      points: string[];
+      fill?: FigureColor | 'none';
+      fillOpacity?: number;
+      stroke?: FigureColor;
+      dashed?: boolean;
+      label?: string;
+    }
+  | {
+      type: 'circle3d';
+      center: string;
+      normal?: Vec3;
+      r: number;
+      fill?: FigureColor | 'none';
+      fillOpacity?: number;
+      stroke?: FigureColor;
+      dashed?: boolean;
+      label?: string;
+    }
+  | {
+      type: 'angle3d';
+      a: string;
+      vertex: string;
+      b: string;
+      label?: string;
+      right?: boolean;
+      color?: FigureColor;
+      r?: number;
+    }
+  | {
+      type: 'label3d';
+      x: number;
+      y: number;
+      z: number;
+      text: string;
+      color?: FigureColor;
+    };
+
+export interface Figure3DView {
+  yawDeg?: number;
+  pitchDeg?: number;
+  zoom?: number;
+  projection?: 'perspective' | 'orthographic';
+  fov?: number;
+  showAxes?: boolean;
+  showFloorGrid?: boolean;
+  wireframe?: boolean;
+  showHiddenEdges?: boolean;
+  opacity?: number;
+  showShadow?: boolean;
+}
+
+/** شكل هندسي قابل للرسم متجهياً بدقة داخل الأسئلة والشرح (ثنائي الأبعاد 2D أو مجسّم ثلاثي الأبعاد 3D) */
 export interface QuizFigure {
   title?: string;
   caption?: string;
+  /** '2d' افتراضي للشكل الهندسي المسطّح، أو '3d' للمجسمات ثلاثية الأبعاد التفاعلية */
+  mode?: '2d' | '3d';
   /** إظهار شبكة الإحداثيات المربعة (كل خط = 1 وحدة افتراضياً) */
   grid?: boolean;
   /** إظهار محوري س و ص المرقّمين بالأسهم والأرقام (يفعّل تلقائياً مع grid ما لم يُضبط false) */
@@ -305,6 +453,11 @@ export interface QuizFigure {
   gridStep?: number;
   points: FigurePoint[];
   elements: FigureElement[];
+  /** إعدادات ومجسمات وعناصر الشكل ثلاثي الأبعاد 3D */
+  view3d?: Figure3DView;
+  solids3d?: Figure3DSolid[];
+  points3d?: Figure3DPoint[];
+  elements3d?: Figure3DElement[];
 }
 
 export type QuestionKind = 'mcq' | 'table';

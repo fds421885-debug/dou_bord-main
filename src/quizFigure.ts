@@ -6,6 +6,7 @@ import type {
   QuizFigure,
 } from './types';
 import { toNumber } from './quizChart';
+import { isFigure3D, parseFigure3DParts } from './quizFigure3d';
 
 export const FIGURE_LIMITS = {
   maxPoints: 1000,
@@ -378,7 +379,16 @@ export function parseFigure(input: unknown): { figure: QuizFigure | null; warnin
     }
   }
 
-  if (points.length === 0 && elements.length === 0) {
+  const parsed3d = parseFigure3DParts(o);
+  if (parsed3d.warnings.length > 0) {
+    warnings.push(...parsed3d.warnings);
+  }
+  const has3dContent =
+    parsed3d.solids3d.length > 0 ||
+    parsed3d.points3d.length > 0 ||
+    parsed3d.elements3d.length > 0;
+
+  if (points.length === 0 && elements.length === 0 && !has3dContent && parsed3d.mode !== '3d') {
     warnings.push('بيانات الشكل الهندسي فارغة وتم تجاهله.');
     return { figure: null, warnings };
   }
@@ -395,11 +405,20 @@ export function parseFigure(input: unknown): { figure: QuizFigure | null; warnin
     figure: {
       ...(title ? { title } : {}),
       ...(caption ? { caption } : {}),
+      ...(parsed3d.mode === '3d' ? { mode: '3d' as const } : {}),
       ...(o.grid === true ? { grid: true } : {}),
       ...(typeof o.axes === 'boolean' ? { axes: o.axes } : {}),
       ...(gridStep !== undefined && gridStep !== 1 ? { gridStep } : gridStep === 1 ? { gridStep: 1 } : {}),
       points,
       elements,
+      ...(parsed3d.mode === '3d' || has3dContent
+        ? {
+            ...(parsed3d.view3d ? { view3d: parsed3d.view3d } : {}),
+            ...(parsed3d.solids3d.length > 0 ? { solids3d: parsed3d.solids3d } : {}),
+            ...(parsed3d.points3d.length > 0 ? { points3d: parsed3d.points3d } : {}),
+            ...(parsed3d.elements3d.length > 0 ? { elements3d: parsed3d.elements3d } : {}),
+          }
+        : {}),
     },
     warnings,
   };
@@ -410,6 +429,15 @@ export function sanitizeFigure(input: unknown): QuizFigure | null {
 }
 
 export function figureProblem(fig: QuizFigure): string | null {
+  if (isFigure3D(fig)) {
+    const hasSolids = Array.isArray(fig.solids3d) && fig.solids3d.length > 0;
+    const hasPts = Array.isArray(fig.points3d) && fig.points3d.length > 0;
+    const hasEls = Array.isArray(fig.elements3d) && fig.elements3d.length > 0;
+    if (!hasSolids && !hasPts && !hasEls) {
+      return 'أضف مجسماً أو نقطة أو عنصراً ثلاثي الأبعاد واحداً على الأقل.';
+    }
+    return null;
+  }
   if (!fig.elements || fig.elements.length === 0) {
     return 'أضف عنصراً هندسياً واحداً على الأقل (مثلث، دائرة، مستقيم، زاوية...).';
   }

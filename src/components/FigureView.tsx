@@ -2,6 +2,8 @@ import React, { useMemo, useRef, useState } from 'react';
 import { Maximize2, X } from 'lucide-react';
 import type { FigureColor, FigureElement, FigureLabelPos, FigurePoint, QuizFigure } from '../types';
 import { FIGURE_COLOR_MAP, formatFigureLabel } from '../quizFigure';
+import { isFigure3D } from '../quizFigure3d';
+import { Figure3DView } from './Figure3DView';
 
 interface FigureViewProps {
   figure: QuizFigure;
@@ -147,7 +149,7 @@ const HaloText: React.FC<React.SVGProps<SVGTextElement>> = ({ children, style, .
   </text>
 );
 
-export const FigureView: React.FC<FigureViewProps> = ({
+const Figure2DView: React.FC<FigureViewProps> = ({
   figure,
   className = '',
   compact = false,
@@ -1454,3 +1456,16 @@ export const FigureView: React.FC<FigureViewProps> = ({
   );
 };
 
+export const FigureView: React.FC<FigureViewProps> = (props) => {
+  if (isFigure3D(props.figure)) {
+    return (
+      <Figure3DView
+        figure={props.figure}
+        className={props.className}
+        compact={props.compact}
+        allowZoom={props.allowZoom}
+      />
+    );
+  }
+  return <Figure2DView {...props} />;
+};

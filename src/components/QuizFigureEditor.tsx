@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUp,
+  Box,
   Code2,
   Crosshair,
   Layers,
@@ -45,7 +46,9 @@ import {
   SHAPE_INSERT_CATALOG,
 } from '../quizFigure';
 import { toNumber } from '../quizChart';
+import { createFigure3DFromPreset, isFigure3D } from '../quizFigure3d';
 import { FigureView } from './FigureView';
+import { QuizFigure3DEditor } from './QuizFigure3DEditor';
 
 const COLORS: FigureColor[] = ['ink', 'blue', 'green', 'gold', 'purple', 'red', 'gray', 'white'];
 const LABEL_POSITIONS: { value: FigureLabelPos; label: string }[] = [
@@ -157,15 +160,26 @@ export const QuizFigureEditor: React.FC<Props> = ({
 
   if (!figure) {
     return (
-      <button
-        type="button"
-        onClick={() => onChange(createFigureFromPreset('triangle_angles'))}
-        className="self-start flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#F3E8FF] hover:bg-[#EDE9FE] border-2 border-b-4 border-[#A560E8] text-xs font-black text-[#7C3AED] cursor-pointer active:translate-y-0.5 active:border-b-2 transition-all"
-      >
-        <Shapes className="w-3.5 h-3.5" /> {buttonLabel}
-      </button>
+      <div className="flex flex-wrap items-center gap-2 self-start">
+        <button
+          type="button"
+          onClick={() => onChange(createFigureFromPreset('triangle_angles'))}
+          className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#F3E8FF] hover:bg-[#EDE9FE] border-2 border-b-4 border-[#A560E8] text-xs font-black text-[#7C3AED] cursor-pointer active:translate-y-0.5 active:border-b-2 transition-all"
+        >
+          <Shapes className="w-3.5 h-3.5" /> {buttonLabel}
+        </button>
+        <button
+          type="button"
+          onClick={() => onChange(createFigure3DFromPreset('cube_diagonal'))}
+          className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#E0F2FE] hover:bg-[#BAE6FD] border-2 border-b-4 border-[#1CB0F6] text-xs font-black text-[#0284C7] cursor-pointer active:translate-y-0.5 active:border-b-2 transition-all"
+        >
+          <Box className="w-3.5 h-3.5" /> إضافة مجسم 3D
+        </button>
+      </div>
     );
   }
+
+  const is3D = isFigure3D(figure);
 
   const update = (patch: Partial<QuizFigure>) => onChange({ ...figure, ...patch });
 
@@ -369,13 +383,64 @@ export const QuizFigureEditor: React.FC<Props> = ({
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <span className="w-7 h-7 rounded-xl bg-[#A560E8] text-white flex items-center justify-center">
-            <Shapes className="w-4 h-4" />
+          <span
+            className={`w-7 h-7 rounded-xl text-white flex items-center justify-center ${
+              is3D ? 'bg-[#1CB0F6]' : 'bg-[#A560E8]'
+            }`}
+          >
+            {is3D ? <Box className="w-4 h-4" /> : <Shapes className="w-4 h-4" />}
           </span>
-          <span className="text-xs sm:text-sm font-black text-[#7C3AED]">{headerTitle}</span>
+          <span
+            className={`text-xs sm:text-sm font-black ${
+              is3D ? 'text-[#0284C7]' : 'text-[#7C3AED]'
+            }`}
+          >
+            {headerTitle}
+          </span>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center rounded-xl bg-white border-2 border-[#E5E5E5] p-0.5">
+            <button
+              type="button"
+              onClick={() => {
+                if (is3D) {
+                  const base = createFigureFromPreset('triangle_angles');
+                  onChange({
+                    ...base,
+                    ...(figure.title ? { title: figure.title } : {}),
+                    ...(figure.caption ? { caption: figure.caption } : {}),
+                  });
+                  setSelectedElementIdx(0);
+                  setSelectedPointId(null);
+                }
+              }}
+              className={`flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-black cursor-pointer ${
+                !is3D ? 'bg-[#A560E8] text-white' : 'text-[#777777] hover:text-[#3C3C3C]'
+              }`}
+            >
+              <Shapes className="w-3 h-3" /> 2D
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (!is3D) {
+                  const base = createFigure3DFromPreset('cube_diagonal');
+                  onChange({
+                    ...base,
+                    ...(figure.title ? { title: figure.title } : {}),
+                    ...(figure.caption ? { caption: figure.caption } : {}),
+                  });
+                }
+              }}
+              className={`flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-black cursor-pointer ${
+                is3D ? 'bg-[#1CB0F6] text-white' : 'text-[#777777] hover:text-[#3C3C3C]'
+              }`}
+            >
+              <Box className="w-3 h-3" /> 3D
+            </button>
+          </div>
+
           <div className="flex items-center rounded-xl bg-white border-2 border-[#E5E5E5] p-0.5">
             <button
               type="button"
@@ -410,7 +475,8 @@ export const QuizFigureEditor: React.FC<Props> = ({
         </div>
       </div>
 
-      {/* Presets strip */}
+      {/* Presets strip (2D only) */}
+      {!is3D && (
       <div className="flex flex-col gap-1.5">
         <div className="flex items-center justify-between flex-wrap gap-2">
           <span className="text-[11px] font-black text-[#7C3AED]">
@@ -462,9 +528,10 @@ export const QuizFigureEditor: React.FC<Props> = ({
           ))}
         </div>
       </div>
+      )}
 
-      {/* Add Shape Inside Current Figure Studio Bar */}
-      {tab === 'visual' && (
+      {/* Add Shape Inside Current Figure Studio Bar (2D only) */}
+      {tab === 'visual' && !is3D && (
         <div className="rounded-xl bg-white border-2 border-[#A560E8]/35 p-2.5 flex flex-col gap-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-1.5">
@@ -611,6 +678,8 @@ export const QuizFigureEditor: React.FC<Props> = ({
             </button>
           </div>
         </div>
+      ) : is3D ? (
+        <QuizFigure3DEditor figure={figure} onChange={onChange} />
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 items-start">
           {/* Controls Column */}
